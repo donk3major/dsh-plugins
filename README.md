@@ -266,8 +266,10 @@ git push
 
 ```powershell
 Select-String -Path (Get-ChildItem -Recurse -File -Exclude .git | Where-Object { $_.Extension -in '.mjs','.js','.json','.md','.ps1','.yml' }).FullName `
-  -Pattern 'user|gemini-bridge|丛雨|b119afb|token=|api[_-]?key'
+  -Pattern 'Adm[i]inistrator|小[鲸]鱼|丛[雨]|b119afb|tok[e]n=|api[_-]?key'
 ```
+
+（模式里故意用 `[i]` / `[鲸]` 拆字，这样这条命令本身不会被自己扫到，但仍能抓到真实泄露。）
 
 有输出就别 push。
 
