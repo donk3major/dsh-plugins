@@ -1,0 +1,7 @@
+# dsh-hakimi-bridge 的组合补丁
+#
+# id 与包名分开写：id 是 Loader 树里的条目名（profile 的 cordis.patch.yml 用它做寻址），
+# name 才是包名。这里只 insert，不改任何别人的条目 —— 独立封装，不碰 qq-bridge。
+- insert:
+    - id: dsh-hakimi-bridge
+      name: dsh-hakimi-bridge

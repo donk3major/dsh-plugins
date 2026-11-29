@@ -1,0 +1,52 @@
+{
+  "name": "dsh-hakimi-bridge",
+  "version": "1.1.0",
+  "description": "Local bridge from DSH to a Gemini web session: DRIVE a logged-in browser page over CDP (no API key), plus a clipboard fallback and a screenshot sender.",
+  "type": "module",
+  "main": "lib/index.mjs",
+  "exports": {
+    ".": "./lib/index.mjs",
+    "./core": "./lib/ask.mjs",
+    "./config": "./lib/config.mjs",
+    "./selftest": "./lib/selftest.mjs",
+    "./client": "./client.js",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./package.json": "./package.json"
+  },
+  "bin": {
+    "dsh-hakimi": "bin/hakimi.mjs"
+  },
+  "files": [
+    "lib",
+    "bin",
+    "client.js",
+    "config.json",
+    "cordis.patch.yml",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-runtime",
+        "@deepseek-ai/dsh-client-ui-slots",
+        "@deepseek-ai/dsh-client-ui-conversation"
+      ]
+    }
+  },
+  "keywords": [
+    "dsh",
+    "deepseek-harness",
+    "gemini",
+    "cdp",
+    "chrome-devtools-protocol",
+    "automation",
+    "bridge"
+  ]
+}

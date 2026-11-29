@@ -1,0 +1,42 @@
+{
+  "name": "@local/dsh-screenshot-tool",
+  "version": "1.0.0",
+  "description": "QQ-style screenshot capture and pen annotation tool seated in the conversation composer. Host-side PowerShell capture, browser-side overlay selection and pen marks.",
+  "type": "module",
+  "keywords": [
+    "dsh",
+    "deepseek-harness",
+    "screenshot",
+    "annotation",
+    "qq-style",
+    "clipboard"
+  ],
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg",
+    "README.md",
+    "LICENSE"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-layout",
+        "@deepseek-ai/dsh-client-ui-conversation"
+      ]
+    }
+  }
+}

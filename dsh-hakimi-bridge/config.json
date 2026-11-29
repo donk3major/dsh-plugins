@@ -1,0 +1,20 @@
+{
+  "dir": "D:\\gemini-bridge",
+  "fallback_dirs": [
+    "D:\\gemini-bridge"
+  ],
+  "inbox_path": "",
+  "outbox_path": "",
+  "poll_interval_ms": 1500,
+  "stable_ms": 1200,
+  "timeout_sec": 120,
+  "max_reply_chars": 24000,
+  "fast_fail_when_bridge_down": true,
+  "state_dir": "state",
+  "cdp_port": 9222,
+  "gemini_url": "https://gemini.google.com/app",
+  "gemini_launcher": "",
+  "input_point_x": 0.55,
+  "input_point_y": 0.93,
+  "_comment": "dir/fallback_dirs 是桥接通道目录（放 dsh_inbox.txt / dsh_outbox.txt）。cdp_port/gemini_url/gemini_launcher 是会话头部「Gemini」按钮的配置：gemini_url 填你自己那个对话的地址；gemini_launcher 留空就用包内 bin/start-gemini-cdp.ps1。input_point_* 只在带图片的模拟人工路径上用到。"
+}

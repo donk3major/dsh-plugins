@@ -1,0 +1,3 @@
+- insert:
+    - id: dsh-screenshot-tool
+      name: '@local/dsh-screenshot-tool'

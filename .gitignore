@@ -1,0 +1,36 @@
+# 依赖
+node_modules/
+pnpm-lock.yaml.bak*
+
+# 日志与临时文件
+*.log
+*.tmp
+*.temp
+*.pid
+
+# 回滚 / 备份
+*.bak
+*.bak-*
+*.bak_*
+*.orig
+*.rej
+
+# 环境变量
+.env
+.env.*
+!.env.example
+
+# 运行账本 / 本地状态（不该进仓库）
+state/
+samples/
+
+# 系统垃圾
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# 编辑器 / 构建产物
+.idea/
+.vscode/
+dist/
+*.tsbuildinfo
