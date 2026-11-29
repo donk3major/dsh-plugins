@@ -192,6 +192,102 @@ node bin\cdp.mjs ask "测试一下" 90
 
 ---
 
+## 六、维护须知
+
+### 6.1 仓库页要填的两处（决定能不能被搜到）
+
+**About 描述**（仓库右上角 ⚙ → Description）：
+
+```
+DSH 自研插件：网页版 AI 外接大脑桥接（CDP）+ 对话栏 QQ 式截图标注
+```
+
+**Topics**（同一处往下滚，一个词一个坑）：
+
+```
+dsh  deepseek-harness  gemini  chrome-devtools-protocol  cdp
+screenshot  qq-style  annotation  clipboard  prompt-engineering
+```
+
+一个仓库 = 一个搜索结果。Topics 两个插件都照顾，搜 `gemini` / `cdp` 找到桥接，搜 `screenshot` / `qq-style` 找到截图工具，落在同一个页面里。
+
+### 6.2 母版在这里，别改错地方
+
+同一份代码在几个位置共存，**母版是插件运行位置**，本仓库只是发布副本：
+
+| 角色 | 路径 |
+|---|---|
+| **桥接母版**（DSH 真正加载的） | `C:\Users\<user>\.dsh\plugins\dsh-hakimi-bridge\` |
+| **截图母版**（DSH 真正加载的） | `C:\Users\<user>\.dsh\plugins\dsh-screenshot-tool\` |
+| 发布副本（本仓库） | `C:\Users\<user>\Desktop\dsh-plugins-release\` |
+
+> 截图插件最初住在 `Documents\deepseek-harness\default-workspace\dsh-screenshot-tool\`，装进 `.dsh\plugins\` 之后以插件目录那份为准。
+
+**规则：改母版 → 同步到发布目录 → commit → push。** 顺序反了就会分叉。
+
+### 6.3 三条常跑的命令
+
+**① 改完 bug / 加功能，推送出去**
+
+```powershell
+cd C:\Users\<user>\Desktop\dsh-plugins-release
+git add -A
+git commit -m "fix: 截图选区在双屏下偏了"
+git push
+```
+
+**② 只改 README / 注释 / 错别字**
+
+```powershell
+git add README.md
+git commit -m "docs: 补充维护须知"
+git push
+```
+
+**③ 母版改完，同步到发布目录再推送**
+
+```powershell
+robocopy "C:\Users\<user>\.dsh\plugins\dsh-hakimi-bridge" `
+         "C:\Users\<user>\Desktop\dsh-plugins-release\dsh-hakimi-bridge" `
+         /MIR /XD state samples .git
+
+robocopy "C:\Users\<user>\.dsh\plugins\dsh-screenshot-tool" `
+         "C:\Users\<user>\Desktop\dsh-plugins-release\dsh-screenshot-tool" `
+         /MIR /XD state samples .git
+
+git add -A
+git commit -m "chore: 同步母版到发布目录"
+git push
+```
+
+`/MIR` 会删掉目标里多出来的文件，所以 `/XD`（排除目录）必须带上——不然会把运行账本和截图证据一起镜像进来。
+
+**推之前自检一次，防止私人串漏进来：**
+
+```powershell
+Select-String -Path (Get-ChildItem -Recurse -File -Exclude .git | Where-Object { $_.Extension -in '.mjs','.js','.json','.md','.ps1','.yml' }).FullName `
+  -Pattern 'user|gemini-bridge|丛雨|b119afb|token=|api[_-]?key'
+```
+
+有输出就别 push。
+
+### 6.4 打版本号（可选，但好看）
+
+```powershell
+git tag bridge-v1.1.0
+git tag screenshot-tool-v1.0.0
+git push --tags
+```
+
+Tag 名带上插件前缀，因为一个仓库里装着两个独立插件，`v1.1.0` 这种裸版本号会撞。发 Release 时标题也写清是哪一个。
+
+### 6.5 网页上直接改（不想开终端时）
+
+仓库里点开文件 → 右上角铅笔 → 改 → `Commit changes`。
+改一个错字、补一句说明够用；改动跨文件、要跑测试的时候就别用这条路了。
+
+---
+
 ## License
 
 `dsh-hakimi-bridge` 与 `dsh-screenshot-tool` 均采用 MIT 协议，各自保留 `LICENSE`。
