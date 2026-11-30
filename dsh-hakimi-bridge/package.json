@@ -1,7 +1,7 @@
 {
   "name": "dsh-hakimi-bridge",
-  "version": "1.1.0",
-  "description": "Local bridge from DSH to a Gemini web session: DRIVE a logged-in browser page over CDP (no API key), plus a clipboard fallback and a screenshot sender.",
+  "version": "1.3.0",
+  "description": "Local bridge from DSH to a Gemini web session: DRIVE a logged-in browser page over CDP (no API key), plus a clipboard fallback and a screenshot sender. 1.2.0 rewrites the read layer: `read` returns the whole transcript (user + assistant), and `ask` only reports done when the answer length stops changing with no stop button. 1.3.0 makes the background listener read only the last 6 answers (`--tail`) and adapt its interval (10s idle / 3s while chatting), so a long Gemini conversation no longer makes the page laggy.",
   "type": "module",
   "main": "lib/index.mjs",
   "exports": {
@@ -24,6 +24,9 @@
     "cordis.patch.yml",
     "README.md"
   ],
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
   "engines": {
     "node": ">=22"
   },

@@ -1,11 +1,11 @@
 /**
- * dsh-hakimi-bridge — DSH ⇄ 桌面 Gemini Pro（外脑）本地桥接
+ * dsh-hakimi-bridge — DSH ⇄ 桌面 Gemini Pro（丛雨）本地桥接
  *
  * 零 API 成本：借 bridge.py 把消息贴进桌面 Gemini 网页窗口，再把回信从
  * dsh_inbox.txt 捞回来。注册一个模型可调的工具 `ask_hakimi` 和一条人用命令 `/hakimi`。
  *
  * 落盘位置（持久化，重启不丢）：
- *   C:\Users\<user>\.dsh\plugins\dsh-hakimi-bridge\
+ *   %USERPROFILE%\.dsh\plugins\dsh-hakimi-bridge\
  *   profile 侧：dependencies 里 link: 本目录 + dsh.profile.bundles 里列本包 + cordis entry
  *
  * 刻意做到「零外部依赖」：不 import @deepseek-ai/*，工具定义自己按 JSON Schema 写，
@@ -23,10 +23,11 @@ export const name = 'dsh-hakimi-bridge';
 export const inject = ['tools', 'commands'];
 
 const DESCRIPTION = [
-  '把一条消息发给桌面 Gemini Pro 窗口里的「外脑」（外脑/施工单发包方），并等她把回信写回 dsh_inbox.txt。',
+  '把一条消息发给桌面 Gemini Pro 窗口里的「丛雨」（外脑/施工单发包方），并等她把回信写回 dsh_inbox.txt。',
   '零 API 成本通道：写 dsh_outbox.txt → bridge.py 粘贴 → 轮询 dsh_inbox.txt（默认 120 秒超时、1.5 秒间隔、1.2 秒稳定判定写完）。',
   '回信里若含 ===TO_DSH=== ... ===END_DSH=== 块，会自动提取并在 work_order 字段标成【待执行施工单】，可直接按它开工。',
-  '用法：action="ask" 发+等；action="poll" 只续收上一次的回信（不会重复发送）；action="send" 只投递；action="status" 看通道与 bridge.py 进程。',
+  '用法：action="read" 读网页上这整段对话（含你贴进去的 user 原话）；action="ask" 发+等；action="poll" 只续收上一次的回信（不会重复发送）；action="send" 只投递；action="status" 看通道与 bridge.py 进程。',
+  'v1.2.0 起 read 走 CDP 读「user-query + message-content」交错全量，不再只取最后一条回答；ask 的回答判定改成「条数增加 + 字数连续相等 + 无停止按钮」，不再把流式半截当写完。',
   'bridge.py 未运行时会立刻返回 bridge-not-running 提示（消息已落盘），按提示起进程并让 Gemini 窗口到前台后，再用 poll 收。',
 ].join(' ');
 
@@ -37,8 +38,13 @@ const PARAMETERS = {
   properties: {
     action: {
       type: 'string',
-      enum: ['ask', 'poll', 'send', 'status', 'listen'],
-      description: 'ask=发+等（默认）；poll=只续收；send=只投递；status=看通道状态；listen=后台监听开关。',
+      enum: ['ask', 'poll', 'send', 'status', 'listen', 'read'],
+      description: 'ask=发+等（默认）；poll=只续收；send=只投递；status=看通道状态；listen=后台监听开关；read=读网页上这整段对话（含 user 侧，不需要先发消息）。',
+    },
+    read_mode: {
+      type: 'string',
+      enum: ['full', 'round', 'last'],
+      description: 'action=read 时用：full=整段对话（默认，user+回答交错）；round=只看最新一轮（最后一条 user + 其后的回答）；last=只取最后一条回答（旧行为）。',
     },
     listen_action: {
       type: 'string',
@@ -47,12 +53,12 @@ const PARAMETERS = {
     },
     listen_mode: {
       type: 'string',
-      enum: ['clipboard', 'page'],
-      description: '监听取数方式：clipboard（默认，零打扰：只看剪贴板里的 TO 块）；page（会抢焦点，定时抓 Gemini 页面文本兜底）。',
+      enum: ['cdp', 'clipboard', 'page'],
+      description: '监听取数方式：cdp（默认，主动读页面，不碰剪贴板不抢焦点，这才是「及时主动读」）；clipboard（只看剪贴板里的 TO 块）；page（会抢焦点，整页复制兜底）。',
     },
     message: {
       type: 'string',
-      description: 'action=ask/send 时必填：要发给外脑的正文（别自己包 ===FROM_DSH=== 标记，插件会包）。',
+      description: 'action=ask/send 时必填：要发给丛雨的正文（别自己包 ===FROM_DSH=== 标记，插件会包）。',
     },
     timeout_sec: {
       type: 'number',
@@ -73,7 +79,7 @@ const PARAMETERS = {
     images: {
       type: 'array',
       items: { type: 'string' },
-      description: '要一起发给外脑的图片绝对路径；和 shots 可叠加。走「模拟人工」直连窗口，不走 outbox。',
+      description: '要一起发给丛雨的图片绝对路径；和 shots 可叠加。走「模拟人工」直连窗口，不走 outbox。',
     },
     shots: {
       type: 'integer',
@@ -91,7 +97,7 @@ const PARAMETERS = {
 };
 
 const OUTPUT_PROPS = {
-  action: { type: 'string', enum: ['ask', 'poll', 'send', 'status', 'listen'] },
+  action: { type: 'string', enum: ['ask', 'poll', 'send', 'status', 'listen', 'read'] },
   ok: { type: 'boolean' },
   reason: { type: 'string' },
   sent: { type: 'boolean' },
@@ -112,6 +118,18 @@ const OUTPUT_PROPS = {
   verified: { type: 'boolean' },
   listener_running: { type: 'boolean' },
   listener_pid: { type: 'integer' },
+  transport: { type: 'string' },
+  cdp_port: { type: 'integer' },
+  cdp_browser: { type: 'string' },
+  cdp_available: { type: 'boolean' },
+  complete: { type: 'boolean' },
+  user_delta: { type: 'integer' },
+  page_title: { type: 'string' },
+  page_url: { type: 'string' },
+  generating: { type: 'boolean' },
+  last_user_len: { type: 'integer' },
+  last_user_head: { type: 'string' },
+  counts: { type: 'object', additionalProperties: true },
 };
 
 const OUTPUT = {
@@ -125,6 +143,9 @@ function parseCommandLine(rawInput) {
   if (!input) return { args: { action: 'status' } };
   if (lower === 'poll') return { args: { action: 'poll' } };
   if (lower === 'status') return { args: { action: 'status' } };
+  if (lower === 'read') return { args: { action: 'read' } };
+  const rm = /^read\s+(full|round|last)$/iu.exec(input);
+  if (rm) return { args: { action: 'read', read_mode: rm[1].toLowerCase() } };
   const m = /^send\s+([\s\S]+)$/iu.exec(input);
   if (m) return { args: { action: 'send', message: m[1] } };
   return { args: { action: 'ask', message: input } };
@@ -144,8 +165,8 @@ export function apply(ctx, entryConfig = {}) {
     async execute(args, exec) {
       const clean = args && typeof args === 'object' ? args : {};
       const action = String(clean.action || 'ask').toLowerCase();
-      if (!['ask', 'poll', 'send', 'status', 'listen'].includes(action)) {
-        throw new Error(`未知 action: ${action}（可用 ask / poll / send / status / listen）`);
+      if (!['ask', 'poll', 'send', 'status', 'listen', 'read'].includes(action)) {
+        throw new Error(`未知 action: ${action}（可用 ask / poll / send / status / listen / read）`);
       }
       if (action === 'ask' || action === 'send') {
         if (!String(clean.message ?? '').trim()) throw new Error('action=ask/send 需要非空 message');
@@ -162,7 +183,7 @@ export function apply(ctx, entryConfig = {}) {
 
   ctx.commands.register({
     name: 'hakimi',
-    description: '给桌面 Gemini Pro（外脑）发消息并等回复；自动识别 ===TO_DSH=== 施工单',
+    description: '给桌面 Gemini Pro（丛雨/外脑）发消息并等回复；自动识别 ===TO_DSH=== 施工单',
     input: { hint: '<消息内容> | poll | send <内容> | status' },
     handler: async ({ rawInput }) => {
       const { args } = parseCommandLine(rawInput);
@@ -224,7 +245,7 @@ export function apply(ctx, entryConfig = {}) {
          ② 9222 不通 → spawn start-gemini-cdp.ps1（会关 Chrome 再带 --remote-debugging-port 起来）
          两条路都不改 profile，登录态照旧；没登录过的话开出来自己登一次即可。 */
       const cdpPort = Number(cfg.cdp_port) || 9222;
-      const geminiUrl = cfg.gemini_url || 'https://gemini.google.com/app/<conversation-id>';
+      const geminiUrl = cfg.gemini_url || 'https://gemini.google.com/app/b119abfdb3af2931';
       const launcher = (() => {
         const configured = cfg.gemini_launcher || '';
         const local = path.join(PLUGIN_DIR, 'bin', 'start-gemini-cdp.ps1');

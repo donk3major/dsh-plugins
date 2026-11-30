@@ -2,7 +2,8 @@
  * ask.mjs — ask_hakimi 的编排层（工具 / 斜杠命令 / CLI 共用同一条路径）
  *
  * action:
- *   ask    （默认）发一条消息给外脑，然后等回信（默认 120s）
+ *   read   走 CDP 读网页上这整段对话（含 user 侧原话），不发消息；read_mode=full|round|last
+ *   ask    （默认）发一条消息给丛雨，然后等回信（默认 120s）
  *   poll   不发，只继续等上一次没收完的回信
  *   send   只投递，不等
  *   status 只看通道/进程/账本状态
@@ -11,14 +12,14 @@ import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { commit, describe, probeBridge, readState, send, waitForReply } from './channel.mjs';
 import { sendWithMedia } from './media.mjs';
-import { cdpAsk, cdpAvailable } from './cdp-bridge.mjs';
-import { listenOnce, readListenerState, startListener, stopListener } from './listen.mjs';
+import { cdpAsk, cdpAvailable, cdpRead, ensureCdp, renderTranscript } from './cdp-bridge.mjs';
+import { listenOnce, readListenerState, remember, startListener, stopListener } from './listen.mjs';
 import { formatWorkOrderBlock, shorten } from './protocol.mjs';
 
 const HINT_BRIDGE_DOWN = [
   'bridge.py 没在跑，消息虽然已落 dsh_outbox.txt，但不会自动投递。按这三步接上：',
   '① 起桥接：cd D:\\gemini-bridge && python bridge.py（想稳一点先加 --no-paste，看清剪贴板再手动粘）；',
-  '② 把桌面 Gemini Pro（外脑）那个标签切到前台，标题里要含 Gemini/外脑；',
+  '② 把桌面 Gemini Pro（丛雨）那个标签切到前台，标题里要含 Gemini/丛雨；',
   '③ 再调 ask_hakimi（action="poll"）收回复 —— 不会重复发送。',
 ].join('');
 
@@ -52,6 +53,14 @@ function base(action) {
     verified: false,
     listener_running: false,
     listener_pid: 0,
+    // v1.2.0：CDP 侧的完整性证据（读整段对话 / 判断回答是否真的写完了）
+    complete: false,
+    user_delta: 0,
+    page_title: '',
+    page_url: '',
+    generating: false,
+    last_user_len: 0,
+    last_user_head: '',
   };
 }
 
@@ -79,6 +88,46 @@ export async function runAsk(cfg, channel, args = {}, io = {}) {
     return out;
   }
 
+  /* ── read：直接把网页上这整段对话读回来（含 user 侧）——
+     人把工单贴进 Gemini 输入框时，它是 user 消息，老版只读回答侧就永远看不见。
+     这条走 CDP，不需要通道目录，也不发任何消息。 ── */
+  if (action === 'read') {
+    const cdp = await cdpAvailable();
+    if (!cdp.ok) {
+      out.reason = 'cdp-unavailable';
+      out.cdp_available = false;
+      out.hint = 'Chrome 没带 --remote-debugging-port=9222 起来，读不到页面。用会话头部「Gemini」按钮一键拉起。';
+      return out;
+    }
+    const mode = ['full', 'round', 'last'].includes(String(args.read_mode || '').toLowerCase())
+      ? String(args.read_mode).toLowerCase()
+      : 'full';
+    const r = await cdpRead({ mode });
+    out.transport = 'cdp';
+    out.cdp_port = cdp.port;
+    out.cdp_browser = cdp.browser;
+    out.cdp_available = true;
+    out.ok = Boolean(r.ok);
+    out.reason = r.ok ? `cdp-read-${mode}` : 'cdp-read-failed';
+    if (r.conv) {
+      if (r.conv.counts && typeof r.conv.counts === 'object') out.counts = r.conv.counts;
+      out.page_title = r.conv.title;
+      out.page_url = r.conv.url;
+      out.generating = r.conv.generating;
+      out.reply = renderTranscript(r.conv);
+      // 顺手把「最新一轮」也标出来，调用方不用自己再切
+      const lastUser = [...r.conv.messages].reverse().find((m) => m.role === 'user' && m.len > 0);
+      out.last_user_len = lastUser ? lastUser.len : 0;
+      out.last_user_head = lastUser ? String(lastUser.text).slice(0, 200) : '';
+    } else {
+      out.reply = r.answer || '';
+    }
+    out.hint = r.ok
+      ? `已读到页面对话：user ${out.counts?.user ?? '?'} 条 / 回答 ${out.counts?.assistant ?? '?'} 条（${cdp.browser}）。user 侧就是人贴进去的原话。`
+      : r.hint || '读页面失败。';
+    return out;
+  }
+
   if (!channel.dirExists) {
     out.reason = 'channel-missing';
     out.hint = `桥接目录不存在：${channel.dir}。检查 config.json 的 dir / fallback_dirs（桌面入口已拆时请指向 D:\\gemini-bridge）。`;
@@ -92,7 +141,7 @@ export async function runAsk(cfg, channel, args = {}, io = {}) {
     if (!hasPending && args.wait_for_new !== true) {
       out.ok = true;
       out.reason = 'no-pending';
-      out.hint = `没有待接收的回信：inbox 读指针已在最新（offset=${state.inbox_offset || 0}）。要等外脑的新回信，传 wait_for_new=true（CLI: poll --wait-new）。`;
+      out.hint = `没有待接收的回信：inbox 读指针已在最新（offset=${state.inbox_offset || 0}）。要等丛雨的新回信，传 wait_for_new=true（CLI: poll --wait-new）。`;
       return out;
     }
     return await receive(cfg, channel, out, args, io, await probeBridge(cfg));
@@ -192,7 +241,8 @@ export async function runAsk(cfg, channel, args = {}, io = {}) {
      这条路径不用剪贴板、不抢焦点、不需要窗口在前台，也顺便把回答捞回来。
      没开调试端口时静默落回下面的 outbox + bridge.py 老路。 */
   if ((action === 'send' || action === 'ask') && !wantsMedia) {
-    const cdp = await cdpAvailable();
+    // 2026-11-30：CDP 不在就自动带调试口拉起 Chrome；拉起失败才落回 outbox 老路
+    const cdp = await ensureCdp(cfg);
     if (cdp.ok) {
       const text = String(args.message ?? '').trim();
       if (!text) {
@@ -214,15 +264,32 @@ export async function runAsk(cfg, channel, args = {}, io = {}) {
       out.transport = 'cdp';
       out.cdp_port = cdp.port;
       out.cdp_browser = cdp.browser;
+      out.complete = Boolean(r.complete);
+      if (r.counts && typeof r.counts === 'object') out.counts = r.counts;
+      out.user_delta = Number(r.user_delta) || 0;
       if (r.answer) {
         const wo = formatWorkOrderBlock(r.answer);
+        const short = shorten(r.answer, 4000);
         out.has_work_order = Boolean(wo);
         out.work_order = wo || '';
-        out.reply = shorten(r.answer, 4000);
+        out.reply = short.text;
+        out.truncated = short.truncated;
       }
+      const counts = out.counts ? `user ${out.counts.user} 条 / 回答 ${out.counts.assistant} 条` : '';
       out.hint = r.ok
-        ? `已通过 CDP 直连 Gemini 页面发送并取回回答（${cdp.browser}，不碰剪贴板）。`
-        : r.hint || 'CDP 发送失败，看 raw 里的细节。';
+        ? `已通过 CDP 直连 Gemini 页面发送并取回回答（${cdp.browser}，不碰剪贴板${counts ? '；' + counts : ''}${out.complete ? '；回答已写完' : '；回答可能还在生成'}）。`
+        : [r.hint || 'CDP 发送失败，看 raw 里的细节。', r.warn].filter(Boolean).join(' ');
+      if (r.ok && r.warn) out.hint += ` ${r.warn}`;
+      // ask 自己已经把这条回答写进 inbox（gemini-cdp 的 appendInbox），
+      // 这里同步登记指纹，免得 CDP 监听器下一拍又抄一遍造成重复。
+      if (r.ok && r.answer) {
+        try {
+          const { createHash } = await import('node:crypto');
+          await remember(cfg, createHash('sha1').update(String(r.answer)).digest('hex'));
+        } catch {
+          /* 登记失败不影响主流程 */
+        }
+      }
       return out;
     }
     out.cdp_available = false;
@@ -249,7 +316,7 @@ export async function runAsk(cfg, channel, args = {}, io = {}) {
   const text = String(args.message ?? '').trim();
   if (!text) {
     out.reason = 'missing-message';
-    out.hint = 'action="ask" 需要 message：把要发给外脑的内容放进 message。只想收回复用 action="poll"。';
+    out.hint = 'action="ask" 需要 message：把要发给丛雨的内容放进 message。只想收回复用 action="poll"。';
     return out;
   }
 
@@ -314,7 +381,7 @@ async function receive(cfg, channel, out, args, io, bridge = null) {
 
   const committed = await commit(cfg, { raw: got.raw, cursor: got.cursor });
   const { parsed } = committed;
-  const short = shorten(parsed.reply || '（外脑只回了一份施工单，没有额外说明）', cfg.max_reply_chars);
+  const short = shorten(parsed.reply || '（丛雨只回了一份施工单，没有额外说明）', cfg.max_reply_chars);
   const shortWorkOrder = shorten(parsed.workOrder, Math.max(cfg.max_reply_chars, 20000));
 
   out.ok = true;
@@ -341,7 +408,7 @@ export function renderText(value) {
     `bridge.py：${value.bridge_alive ? `在跑 (pid ${value.bridge_pid})` : '未运行'}`,
     `耗时：${value.waited_ms}ms${value.sent ? ' · 已投递' : ' · 未发送'}`,
   ].join('\n');
-  const body = value.reply ? `\n\n—— 外脑回信 ——\n${value.reply}` : '';
+  const body = value.reply ? `\n\n—— 丛雨回信 ——\n${value.reply}` : '';
   const work = value.has_work_order
     ? `\n\n${formatWorkOrderBlock(value.work_order, { receivedAt: new Date().toISOString() })}`
     : '';
@@ -349,21 +416,21 @@ export function renderText(value) {
   return `${head}${body}${work}${hint}`;
 }
 
-/** 重建完成后发给外脑的第一条汇报（闭环联调用）。 */
+/** 重建完成后发给丛雨的第一条汇报（闭环联调用）。 */
 export function buildReconnectReport({ bridgeAlive = false, bridgePid = 0 } = {}) {
   const now = new Date();
   const stamp = `${now.toISOString().slice(0, 10)} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
   return [
-    '[插件重建完成 · 请下发下一份施工单] 小鱼 → 外脑 · ' + stamp,
+    '[插件重建完成 · 请下发下一份施工单] 小鱼 → 丛雨 · ' + stamp,
     '',
     '一、dsh-hakimi-bridge 已重建并持久化',
-    '- 落盘：C:\\Users\\<user>\\.dsh\\plugins\\dsh-hakimi-bridge\\（源码 + config.json + state 账本）',
+    '- 落盘：%USERPROFILE%\\.dsh\\plugins\\dsh-hakimi-bridge\\（源码 + config.json + state 账本）',
     '- 注册：profile package.json 的 link: 依赖 + dsh.profile.bundles + cordis entry（与 dsh-codearts 同一套持久化方式）',
     '- 能力：Tool ask_hakimi / 斜杠命令 /hakimi；写 dsh_outbox.txt → 稳定轮询 dsh_inbox.txt（默认 120s 超时、1.5s 间隔、1.2s 稳定判定）→ 自动提取 ===TO_DSH=== 施工单',
     '- 自测：协议解析 / 通道往返 / 注册结构 三项全过',
     '',
     '二、通道现状',
-    '- 实际通道：D:\\gemini-bridge\\（若该位置不存在，会自动回退到 config 里的 fallback_dirs）',
+    '- 实际通道：D:\\gemini-bridge\\（桌面 C:\\...\\Desktop\\gemini-bridge 已于 11-27 拆除，插件自动回退）',
     `- bridge.py：${bridgeAlive ? `在跑 pid=${bridgePid}` : '当前未运行（消息已落盘，起进程后即可投递）'}`,
     '',
     '三、请下发下一份施工单',

@@ -6,13 +6,38 @@
  *   激活窗口 → Esc → 逐张图放剪贴板 + Ctrl+V（Gemini 会把每张都挂到输入框）
  *   → 放文本 + Ctrl+V → Enter → 抓一张证据图存档。
  *
- * 图片粘贴依赖 Gemini 网页端「Ctrl+V 直接粘截图」的行为（外脑 2026-11-29 亲口确认）。
+ * 图片粘贴依赖 Gemini 网页端「Ctrl+V 直接粘截图」的行为（丛雨 2026-11-29 亲口确认）。
  */
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { PLUGIN_DIR } from './config.mjs';
 import { fileSize, probeBridge, readState, waitForReply, commit, writeState, atomicWrite } from './channel.mjs';
+
+const execFileP = promisify(execFile);
+const CDP_CLI = path.join(PLUGIN_DIR, 'lib', 'gemini-cdp.mjs');
+
+/**
+ * 在 Gemini 页面里跑一段 JS（走插件自带的 CDP CLI）。
+ * 2026-11-30 加：发图/发文本不再依赖「坐标点击 + 剪贴板 + 整页复制核对」——
+ * 那套在窗口不在前台、或窗口尺寸变了时会假成功（日志说发了，页面其实没动）。
+ */
+async function cdpEval(js, { timeoutMs = 30000 } = {}) {
+  try {
+    const { stdout } = await execFileP(process.execPath, [CDP_CLI, 'eval', js], {
+      timeout: timeoutMs, maxBuffer: 8 * 1024 * 1024, windowsHide: true,
+    });
+    const t = String(stdout || '').trim();
+    const nl = t.lastIndexOf(String.fromCharCode(10));
+    return nl >= 0 ? t.slice(nl + 1) : t;
+  } catch (e) {
+    return `__err__:${e?.message || e}`;
+  }
+}
+const CDP_OK = (v) => typeof v === 'string' && !v.startsWith('__err__');
 import { shorten } from './protocol.mjs';
 import { activateWindow, clickAt, copyPage, pressKeys, setClipboardImage, setClipboardText, shotScreen, shotWindow } from './win.mjs';
 
@@ -78,17 +103,22 @@ export async function sendWithMedia(cfg, channel, opts = {}) {
   }
   out.window_title = active.window?.title || '';
   const rect = active.window?.rect;
-  if (rect && rect.width > 100) {
-    // 实测（2026-11-29）：Gemini 网页输入框在窗口 (0.55w, 0.93h) 附近；
-    // 不点一下，键盘焦点可能停在页面正文/地址栏，粘贴会静默失效。
-    await clickAt(
-      Math.round(rect.left + rect.width * (Number(cfg.input_point_x) || 0.55)),
-      Math.round(rect.top + rect.height * (Number(cfg.input_point_y) || 0.93)),
-    );
-    await sleep(350);
-  } else {
+  // 输入框定位：CDP 精确 focus 优先；CDP 不可用才退回坐标点击（坐标依赖窗口布局，最容易点偏）
+  const focusInput = async () => {
+    const r = await cdpEval('(() => { const ed=document.querySelector(".ql-editor"); if(!ed) return "no-editor"; ed.focus(); const s=window.getSelection(); const g=document.createRange(); g.selectNodeContents(ed); g.collapse(false); s.removeAllRanges(); s.addRange(g); return "ok"; })()');
+    if (CDP_OK(r) && r === 'ok') return 'cdp';
+    if (rect && rect.width > 100) {
+      await clickAt(
+        Math.round(rect.left + rect.width * (Number(cfg.input_point_x) || 0.55)),
+        Math.round(rect.top + rect.height * (Number(cfg.input_point_y) || 0.93)),
+      );
+      await sleep(350);
+      return 'click';
+    }
     await pressKeys(['esc'], 60);
-  }
+    return 'none';
+  };
+  out.focus = await focusInput();
 
   /* 3) 逐张粘图片：每张一次 Ctrl+V，Gemini 会叠在输入框里 */
   const attachDelay = Math.max(600, Number(cfg.attach_delay_ms) || 1200);
@@ -102,22 +132,40 @@ export async function sendWithMedia(cfg, channel, opts = {}) {
   out.media_files = [...files];
   if (files.length) await sleep(Math.max(1200, attachDelay)); // 给最后一张上传留时间
 
-  /* 4) 文字 + 回车（图片还在上传时回车会被吞：先等够，再核对，必要时补发） */
+  /* 4) 文字：优先 CDP insertText（不抢剪贴板、不怕焦点跑偏）；失败才退回剪贴板粘贴 */
   if (message) {
-    await setClipboardText(message);
-    await sleep(150);
-    await pressKeys(['ctrl+v'], 120);
-    await sleep(Math.max(800, Number(cfg.text_settle_ms) || 900));
+    const payload = JSON.stringify(message);
+    const r = await cdpEval(`(() => { const ed=document.querySelector(".ql-editor"); if(!ed) return "no-editor"; ed.focus(); const ok=document.execCommand("insertText", false, ${payload}); return ok ? String((ed.innerText||"").length) : "cmd-false"; })()`);
+    if (CDP_OK(r) && /^\d+$/.test(r) && Number(r) > 0) {
+      out.text_via = 'cdp-insertText';
+      await sleep(Math.max(500, Number(cfg.text_settle_ms) || 900));
+    } else {
+      await setClipboardText(message);
+      await sleep(150);
+      await pressKeys(['ctrl+v'], 120);
+      await sleep(Math.max(800, Number(cfg.text_settle_ms) || 900));
+      out.text_via = 'clipboard';
+    }
   }
-  if (rect && rect.width > 100) {
-    // 实测：贴完图片后焦点会被上传控件吃掉，回车会被吞 —— 按回车前重新点一下输入框
-    await clickAt(
-      Math.round(rect.left + rect.width * (Number(cfg.input_point_x) || 0.55)),
-      Math.round(rect.top + rect.height * (Number(cfg.input_point_y) || 0.93)),
-    );
-    await sleep(300);
+
+  /* 5) 发送：优先点页面上的发送按钮（aria-label 精确定位，不依赖坐标/回车）；失败才回车 */
+  let howSent = '';
+  const clickSend = `(() => { const b=[...document.querySelectorAll("button")].find(x=>(x.getAttribute("aria-label")||"").trim()==="发送"); if(!b||b.disabled) return "not-ready"; b.click(); return "clicked"; })()`;
+  let cr = await cdpEval(clickSend);
+  if (CDP_OK(cr) && cr === 'clicked') {
+    howSent = 'cdp-button';
+  } else {
+    if (rect && rect.width > 100) {
+      await clickAt(
+        Math.round(rect.left + rect.width * (Number(cfg.input_point_x) || 0.55)),
+        Math.round(rect.top + rect.height * (Number(cfg.input_point_y) || 0.93)),
+      );
+      await sleep(300);
+    }
+    await pressKeys(['enter'], 120);
+    howSent = 'enter';
   }
-  await pressKeys(['enter'], 120);
+  out.sent_via = howSent;
   await sleep(Math.max(2200, Number(cfg.send_settle_ms) || 2500));
 
   /* 5) 证据图（不复制网页文本，避免桥接把页面里的 TO 标记当指令回声） */
@@ -130,23 +178,41 @@ export async function sendWithMedia(cfg, channel, opts = {}) {
   let warning = '';
   const wantVerify = opts.verify !== false && Boolean(message);
   if (wantVerify) {
-    const probe = () => copyPage(windowTitle);
-    let cp = await probe();
-    await setClipboardText(' ');
-    out.verified = Boolean(cp.ok && String(cp.text || '').includes(message.slice(0, 18)));
+    // CDP 核对（首选）：输入框已清空 + 页面里出现这段文字 → 真发出去了。
+    // 走 DOM 判断不碰剪贴板，也不会像 copyPage 那样把整页文本（含 TO 标记）塞进剪贴板。
+    const head = message.slice(0, 18);
+    const probe = `(() => { const ed=document.querySelector(".ql-editor"); const left=(ed?.innerText||"").trim().length; const txt=[...document.querySelectorAll("user-query, message-content")].map(n=>n.textContent).join(" "); return JSON.stringify({ left, seen: txt.includes(${JSON.stringify(head)}) }); })()`;
+    const parseR = (raw) => {
+      try { const m = /\{[\s\S]*\}/.exec(String(raw || '')); return m ? JSON.parse(m[0]) : null; } catch { return null; }
+    };
+    let pr = parseR(await cdpEval(probe, { timeoutMs: 20000 }));
+    if (pr) {
+      out.verified = pr.seen === true && pr.left === 0;
+      out.verify_via = 'cdp-dom';
+    }
+    // 补发：最多 3 次（点发送按钮优先，其次回车）
     for (let attempt = 0; attempt < 3 && !out.verified; attempt += 1) {
-      if (rect && rect.width > 100) {
-        await clickAt(
-          Math.round(rect.left + rect.width * (Number(cfg.input_point_x) || 0.55)),
-          Math.round(rect.top + rect.height * (Number(cfg.input_point_y) || 0.93)),
-        );
-        await sleep(350);
+      const cr2 = await cdpEval(clickSend);
+      if (!(CDP_OK(cr2) && cr2 === 'clicked')) {
+        if (rect && rect.width > 100) {
+          await clickAt(
+            Math.round(rect.left + rect.width * (Number(cfg.input_point_x) || 0.55)),
+            Math.round(rect.top + rect.height * (Number(cfg.input_point_y) || 0.93)),
+          );
+          await sleep(350);
+        }
+        await pressKeys(['enter'], 120);
       }
-      await pressKeys(['enter'], 120);
       await sleep(2500);
-      cp = await probe();
+      pr = parseR(await cdpEval(probe, { timeoutMs: 20000 }));
+      if (pr) out.verified = pr.seen === true && pr.left === 0;
+    }
+    // 老路兜底：CDP 全不可用时才用整页复制核对
+    if (!pr) {
+      const cp = await copyPage(windowTitle);
       await setClipboardText(' ');
       out.verified = Boolean(cp.ok && String(cp.text || '').includes(message.slice(0, 18)));
+      out.verify_via = 'copy-page';
     }
     if (!out.verified) warning = `（警告：页面文本里没核到这条消息，可能回车被吞或窗口焦点跑了；证据图 ${evidence}）`;
   }
@@ -166,7 +232,8 @@ export async function sendWithMedia(cfg, channel, opts = {}) {
   const bridge = await probeBridge(cfg);
   out.ok = true;
   out.reason = 'sent';
-  out.hint = `已模拟人工发出 ${files.length} 个附件${message ? ' + 文本' : ''}（窗口：${out.window_title || windowTitle}）。${out.verified ? '页面文本已核到这条消息。' : ''}bridge.py ${bridge.alive ? `在跑 pid=${bridge.pid}` : '没在跑'}；要收回复用 action="poll"。`;
+  const via = `focus=${out.focus || '?'} / 文字=${out.text_via || 'n-a'} / 发送=${out.sent_via || '?'} / 核对=${out.verify_via || 'copy-page'}`;
+  out.hint = `已发出 ${files.length} 个附件${message ? ' + 文本' : ''}（${via}；${out.verified ? '已核到这条消息' : '未核到，看证据图'}）。窗口：${out.window_title || windowTitle}；bridge.py ${bridge.alive ? `在跑 pid=${bridge.pid}` : '没在跑'}；要收回复用 action="poll"。`;
   if (warning) out.hint += ` ${warning}`;
 
   if (opts.wait === true) {
@@ -178,7 +245,7 @@ export async function sendWithMedia(cfg, channel, opts = {}) {
     if (got.ok) {
       const committed = await commit(cfg, { raw: got.raw, cursor: got.cursor });
       const parsed = committed.parsed;
-      const short = shorten(parsed.reply || '（外脑只回了附件确认，没有额外说明）', cfg.max_reply_chars);
+      const short = shorten(parsed.reply || '（丛雨只回了附件确认，没有额外说明）', cfg.max_reply_chars);
       const shortWo = shorten(parsed.workOrder, Math.max(cfg.max_reply_chars, 20000));
       out.reply_ready = true;
       out.has_work_order = parsed.hasWorkOrder;

@@ -85,6 +85,12 @@ try {
       emit(await runAsk(cfg, channel, { action: 'send', ...buildArgs(msg) }, {}));
       break;
     }
+    case 'read': {
+      // 读网页上这整段对话（含 user 侧）—— v1.2.0 新增
+      const mode = (positional.shift() || 'full').toLowerCase();
+      emit(await runAsk(cfg, channel, { action: 'read', read_mode: ['full', 'round', 'last'].includes(mode) ? mode : 'full' }, {}));
+      break;
+    }
     case 'send-media':
     case 'shot': {
       const msg = positional.join(' ').trim();
@@ -141,7 +147,7 @@ try {
       break;
     }
     default:
-      console.error(`未知命令：${command}\n可用：status | ask | poll | send | report | simulate | selftest`);
+      console.error(`未知命令：${command}\n可用：status | read | ask | poll | send | shot | listen | report | simulate | verify | selftest`);
       process.exit(2);
   }
 } catch (err) {

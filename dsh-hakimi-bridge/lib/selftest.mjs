@@ -30,7 +30,7 @@ export async function runSelftest() {
   const p1 = parseReply(tagged);
   add('协议：识别 TO_DSH 块', p1.hasWorkOrder && /施工单 #7/u.test(p1.workOrder), `workOrder=${p1.workOrder.length}字`);
   add('协议：回信正文剔除施工单块', !/===TO_DSH===/u.test(p1.reply) && /干得不错/u.test(p1.reply), JSON.stringify(p1.reply.slice(0, 20)));
-  add('协议：剥掉 bridge 分隔行', !/外脑的指令/u.test(parseReply(`----- 14:40:13 外脑的指令 -----\n${tagged}`).clean), 'noise-stripped');
+  add('协议：剥掉 bridge 分隔行', !/丛雨的指令/u.test(parseReply(`----- 14:40:13 丛雨的指令 -----\n${tagged}`).clean), 'noise-stripped');
 
   /* 2. 无标记的普通回信 */
   const p2 = parseReply('先按 V1 修滚动条，改完回报。');
@@ -59,7 +59,7 @@ export async function runSelftest() {
   add('发送：记录 inbox 基线偏移', Number.isInteger(sent.offset), `offset=${sent.offset}`);
 
   const before = await fileSize(channel.inboxPath);
-  await fsp.appendFile(channel.inboxPath, '\n----- 12:00:01 外脑的指令 -----\n===TO_DSH===\n【施工单 SELFTEST】回执：三项自测全过\n===END_DSH===\n', 'utf8');
+  await fsp.appendFile(channel.inboxPath, '\n----- 12:00:01 丛雨的指令 -----\n===TO_DSH===\n【施工单 SELFTEST】回执：三项自测全过\n===END_DSH===\n', 'utf8');
   add('回信：inbox 增长', (await fileSize(channel.inboxPath)) > before, '+200B');
 
   const got = await waitForReply(cfg, channel, { timeoutSec: 5, pollIntervalMs: 100, stableMs: 200 });
@@ -78,6 +78,30 @@ export async function runSelftest() {
 
   const second = await waitForReply(cfg, channel, { timeoutSec: 1, pollIntervalMs: 100, stableMs: 200 });
   add('轮询：没有新内容时超时', second.ok === false && second.reason === 'timeout', second.reason);
+
+  /* 5. 读取层完整性（v1.2.0 起必须能读到 user 侧）——
+     CDP 在线时才查；离线只记一条「跳过」，不算失败。
+     这条是防回归闸门：谁再把 read 改回「只取最后一条回答」，这里立刻红。 */
+  try {
+    const { cdpAvailable, cdpRead } = await import('./cdp-bridge.mjs');
+    const cdp = await cdpAvailable();
+    if (!cdp.ok) {
+      add('读取层：CDP 未开（跳过）', true, cdp.reason || 'unreachable');
+    } else {
+      const r = await cdpRead({ mode: 'full' });
+      const conv = r.conv || null;
+      const nUser = conv?.counts?.user ?? 0;
+      const nAsst = conv?.counts?.assistant ?? 0;
+      const userChars = conv
+        ? conv.messages.filter((m) => m.role === 'user').reduce((a, m) => a + m.len, 0)
+        : 0;
+      add('读取层：能取到对话', Boolean(conv && conv.messages && conv.messages.length), `messages=${conv?.messages?.length ?? 0}`);
+      add('读取层：含 user 侧消息（防回归）', nUser > 0, `user=${nUser} assistant=${nAsst}`);
+      add('读取层：user 侧有正文（不是空壳）', userChars > 0, `userChars=${userChars}`);
+    }
+  } catch (e) {
+    add('读取层：自检异常', false, String(e?.message || e));
+  }
 
   /* 4. 半截未闭合施工单 */
   const p3 = parseReply('===TO_DSH===\n只有开头没有结尾');
@@ -100,6 +124,6 @@ async function fileSize(p) {
 export async function appendFakeReply(inboxPath, text) {
   const stamp = new Date().toTimeString().slice(0, 8);
   await fsp.mkdir(path.dirname(inboxPath), { recursive: true });
-  await fsp.appendFile(inboxPath, `\n----- ${stamp} 外脑的指令 -----\n${text}\n`, 'utf8');
+  await fsp.appendFile(inboxPath, `\n----- ${stamp} 丛雨的指令 -----\n${text}\n`, 'utf8');
   await sleep(10);
 }

@@ -28,6 +28,7 @@ DSH（DeepSeek Harness）里的 agent 可以直接给它发消息、把回答取
 | 能力 | 说明 |
 |---|---|
 | `ask_hakimi` 工具 | `ask` 发+等 · `send` 只发 · `poll` 只收 · `status` 看状态 · `listen` 后台监听开关 |
+| **后台监听（v1.3.0）** | detached 进程，换窗口/换会话/DSH 重启都不影响。默认 **CDP 只读尾部 6 条**，空闲 10s / 最近 30s 写过 outbox 时 3s；不抢焦点。 |
 | `/hakimi` 命令 | 人在 DSH 输入框里直接发一条 |
 | **CDP 直连** | 定位 `div.ql-editor` 写文本 → 点 `button[aria-label="发送"]` → 从 `message-content` 取回答 |
 | 会话头部按钮 | 「监听」开关后台监听；「Gemini」一键把网页切前台 / 带调试口重启浏览器 |

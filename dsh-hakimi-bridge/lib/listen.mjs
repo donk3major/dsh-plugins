@@ -1,11 +1,12 @@
 /**
- * listen.mjs — 后台监听（换窗口/换会话都能接手外脑的消息）
+ * listen.mjs — 后台监听（换窗口/换会话都能接手丛雨的消息）
  *
- * 两种模式：
- *   ① clipboard（默认，零打扰）：每 3 秒看一次剪贴板，只要里面出现 TO_DSH 块就落进 inbox。
- *      不抢焦点、不动窗口；bridge.py 也在做同样的事，两条保险。
- *   ② page（可选，会抢焦点）：定时把 Gemini 页面文本抄回来做增量比对。用于「没人复制」时兜底，
- *      代价是每抓一次都会把 Gemini 窗口切到前台一下。
+ * 三种模式：
+ *   ⓪ cdp（默认）：走 CDP 主动读页面 —— 不碰剪贴板、不抢焦点，每拍把「新的、已写完的」
+ *      回答抄进 inbox。这是唯一能「及时主动读」的模式：你只要在 Gemini 里说话，
+ *      inbox 里自动就有，DSH 那边 poll 一下就能接着干活。
+ *   ① clipboard（兼容）：每 3 秒看一次剪贴板，只认里面出现 TO_DSH 块；只在你手动复制时才有效。
+ *   ② page（兼容，会抢焦点）：选中整页复制再比对增量；每抓一次都会把窗口切前台。
  *
  * 监听进程是 detached 的 node，DSH 重启/换窗口都不影响它。
  */
@@ -64,7 +65,7 @@ export async function startListener(cfg) {
   });
   child.unref();
   await fsp.writeFile(PID_FILE(cfg), String(child.pid), 'utf8');
-  logLine(cfg, `listener started pid=${child.pid} node=${node} mode=${cfg.listen_mode || 'clipboard'}`);
+  logLine(cfg, `listener started pid=${child.pid} node=${node} mode=${cfg.listen_mode || 'cdp'}`);
   return { ok: true, pid: child.pid, node };
 }
 
@@ -76,7 +77,7 @@ function resolveNode(cfg) {
   const candidates = [
     process.env.HAKIMI_NODE,
     cfg.node_path,
-    'C:\\Users\\<user>\\.dsh\\dsh-runtimes\\dsh-primary-runtime\\dependencies\\node\\bin\\node.exe',
+    '%USERPROFILE%\\.dsh\\dsh-runtimes\\dsh-primary-runtime\\dependencies\\node\\bin\\node.exe',
     'C:\\Program Files\\nodejs\\node.exe',
     'C:\\Program Files (x86)\\nodejs\\node.exe',
   ].filter(Boolean);
@@ -116,7 +117,7 @@ export async function stopListener(cfg) {
   return { ok: true, pid: st.pid, stopped: true };
 }
 
-async function remember(cfg, key) {
+export async function remember(cfg, key) {
   const file = path.join(cfg.state_dir, 'listen-seen.json');
   let seen = [];
   try {
@@ -178,7 +179,7 @@ async function listenPage(cfg, channel, opts = {}) {
   }
 
   const parsed = parseReply(delta);
-  const looksReply = parsed.hasWorkOrder || /外脑|收到|用户|助手/u.test(delta);
+  const looksReply = parsed.hasWorkOrder || /丛雨|收到|/u.test(delta);
   let appended = 0;
   if (delta.trim() && looksReply) {
     const digest = crypto.createHash('sha1').update(delta).digest('hex');
@@ -193,7 +194,100 @@ async function listenPage(cfg, channel, opts = {}) {
   return { ok: true, mode: 'page', page_chars: text.length, delta_chars: delta.length, appended, has_work_order: parsed.hasWorkOrder };
 }
 
+const CDP_BASE_FILE = (cfg) => path.join(cfg.state_dir, 'listen-cdp-baseline.json');
+
+/**
+ * CDP 模式（默认）：主动读页面 —— 这就是「及时主动读」。
+ *
+ * 关键设计：
+ *   · 首次运行只建基线（把当前所有回答的指纹记下来、**不写 inbox**），
+ *     否则一开监听会把历史 9 条全部灌进去。
+ *   · 页面还在生成（generating=true）时整拍跳过，绝不用半截回答污染 inbox。
+ *   · 每条回答单独一段落盘，格式与 bridge.py 一致（`----- HH:MM:SS 监听器抓取（CDP）-----`），
+ *     protocol 的 parseReply 能直接认。
+ */
+async function listenCdp(cfg, channel) {
+  const { cdpAvailable, cdpRead } = await import('./cdp-bridge.mjs');
+  const cdp = await cdpAvailable();
+  if (!cdp.ok) return { ok: false, reason: 'cdp-unavailable', mode: 'cdp', error: cdp.reason };
+  // v1.3.0：只读尾部 6 条（tail），不再整段 innerText —— 长对话下每拍的排版开销从 O(整段) 降到 O(6)
+  const r = await cdpRead({ mode: 'tail' });
+  if (!r.ok || !r.conv) return { ok: false, reason: 'read-failed', mode: 'cdp' };
+
+  const conv = r.conv;
+  // 只排除空回答：短回复（ok / 好 / 数字）也是有效回答，不能因为 <20 字就丢
+  const tail = Array.isArray(conv.tail) ? conv.tail.filter((m) => m && m.len > 0) : [];
+  const assistant = Number(conv.counts?.assistant) || tail.length;
+  const lastLen = tail.length ? tail[tail.length - 1].len : 0;
+  const baseFile = CDP_BASE_FILE(cfg);
+
+  let base = null;
+  try {
+    base = JSON.parse(await fsp.readFile(baseFile, 'utf8'));
+  } catch {
+    base = null;
+  }
+
+  const hash = (text) => crypto.createHash('sha1').update(String(text || '')).digest('hex');
+  const rememberTail = async () => {
+    for (const m of tail) await remember(cfg, hash(m.text));
+  };
+  const writeBase = async () => fsp.writeFile(
+    baseFile,
+    JSON.stringify({ at: new Date().toISOString(), assistant, lastLen, url: conv.url }),
+    'utf8',
+  );
+
+  // ① 换了对话（URL 变了）：重建基线，绝不把另一个会话的历史灌进来
+  if (base && base.url && conv.url && base.url !== conv.url) {
+    await rememberTail();
+    await writeBase();
+    logLine(cfg, `cdp re-baseline (会话切换) ${assistant} answers @ ${conv.url}`);
+    return { ok: true, mode: 'cdp', rebaseline: true, counts: conv.counts, appended: 0 };
+  }
+
+  // ② 首次：只建基线，不写 inbox
+  if (!base) {
+    await rememberTail();
+    await writeBase();
+    logLine(cfg, `cdp baseline ${assistant} answers (tail ${tail.length}) @ ${conv.url}`);
+    return { ok: true, mode: 'cdp', baseline: true, counts: conv.counts, appended: 0 };
+  }
+
+  // ③ 还在生成，或条数/末条字数还在变 —— 整拍跳过；等下一拍稳定后再抓。
+  //    用「条数 + 末条字数」双判据：新回答刚开始（条数 +1、字数很短）也不会被当成完整的抓走。
+  const grew = lastLen !== Number(base.lastLen || 0) || assistant !== Number(base.assistant || 0);
+  if (conv.generating || grew) {
+    await writeBase();
+    return {
+      ok: true,
+      mode: 'cdp',
+      skipped: conv.generating ? 'generating' : 'still-growing',
+      counts: conv.counts,
+      appended: 0,
+    };
+  }
+
+  // ④ 稳定：只抓尾部里没见过的回答（尾部 6 条足够覆盖一次连发）
+  let appended = 0;
+  const captured = [];
+  for (const m of tail) {
+    const digest = hash(m.text);
+    if (!(await remember(cfg, digest))) continue;
+    const parsed = parseReply(m.text);
+    const stamp = new Date().toTimeString().slice(0, 8);
+    await fsp.appendFile(channel.inboxPath, `\n----- ${stamp} 监听器抓取（CDP）-----\n${m.text.trim()}\n`, 'utf8');
+    appended += m.text.length;
+    captured.push({ len: m.len, hasWorkOrder: parsed.hasWorkOrder });
+    logLine(cfg, `cdp captured ${m.len} chars -> inbox${parsed.hasWorkOrder ? ' [TO_DSH]' : ''}`);
+  }
+  await writeBase();
+  return { ok: true, mode: 'cdp', counts: conv.counts, appended, captured };
+}
+
 export async function listenOnce(cfg, channel, opts = {}) {
-  const mode = String(opts.mode || cfg.listen_mode || 'clipboard');
-  return mode === 'page' ? await listenPage(cfg, channel, opts) : await listenClipboard(cfg, channel);
+  const mode = String(opts.mode || cfg.listen_mode || 'cdp');
+  if (mode === 'page') return await listenPage(cfg, channel, opts);
+  if (mode === 'clipboard') return await listenClipboard(cfg, channel);
+  return await listenCdp(cfg, channel);
 }

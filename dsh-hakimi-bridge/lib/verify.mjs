@@ -16,12 +16,12 @@ import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import { PLUGIN_DIR } from './config.mjs';
 
-export const DEFAULT_PROFILE_DIR = 'C:\\Users\\<user>\\.dsh\\profiles\\desktop';
+export const DEFAULT_PROFILE_DIR = '%USERPROFILE%\\.dsh\\profiles\\desktop';
 
 async function findAppBoot() {
   const candidates = [
     'D:\\DSH\\resources\\app\\dsh\\node_modules\\@deepseek-ai\\dsh-app-boot\\lib\\index.js',
-    'C:\\Users\\<user>\\.dsh\\profiles\\node_modules\\@deepseek-ai\\dsh-app-boot\\lib\\index.js',
+    '%USERPROFILE%\\.dsh\\profiles\\node_modules\\@deepseek-ai\\dsh-app-boot\\lib\\index.js',
   ];
   for (const c of candidates) {
     try {

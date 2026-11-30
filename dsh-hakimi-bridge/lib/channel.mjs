@@ -4,7 +4,7 @@
  * 协议事实（来自 D:\gemini-bridge\bridge.py）：
  *   ① 小鱼写 dsh_outbox.txt，bridge.py 只在 **mtime 变化** 时重读，并且永远只取
  *      文件里**第一段** ===FROM_DSH=== 块 ⇒ 每次发送必须整文件替换，不能追加。
- *   ② 外脑的回信由 bridge.py **追加**到 dsh_inbox.txt（含 `----- HH:MM:SS 外脑的指令 -----`），
+ *   ② 丛雨的回信由 bridge.py **追加**到 dsh_inbox.txt（含 `----- HH:MM:SS 丛雨的指令 -----`），
  *      文件只增不减 ⇒ 用字节偏移量做增量读取，避免把历史工单反复拉回来。
  *   ③ 回信可能正在被写入 ⇒ 必须等「大小连续 stable_ms 不变」才算写完。
  */
@@ -96,13 +96,15 @@ export async function probeBridge(cfg = {}) {
   if (probeCache.value && now - probeCache.at < 5000) return probeCache.value;
   const ps = [
     "$ErrorActionPreference='SilentlyContinue';",
-    "Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match 'bridge\\.py' -and $_.Name -match 'python' }",
+    // 用 -Filter 先把候选收窄到 python 进程，别全量枚举：进程一多，5 秒内跑不完就会误报「未运行」。
+    "Get-CimInstance Win32_Process -Filter \"Name like 'python%'\"",
+    "| Where-Object { $_.CommandLine -match 'bridge\\.py' }",
     '| Select-Object -First 1 -ExpandProperty ProcessId',
   ].join(' ');
   let value = { alive: false, pid: 0, detail: 'bridge.py not running' };
   try {
     const { stdout } = await execFileP('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], {
-      timeout: 5000,
+      timeout: 8000,
       windowsHide: true,
     });
     const pid = Number.parseInt(String(stdout).trim(), 10);

@@ -10,14 +10,16 @@
 
 | 插件 | 版本 | 定位 | 关键技术 |
 | :--- | :---: | :--- | :--- |
-| **`dsh-hakimi-bridge`** | `v1.1.0` | 网页版 AI 外接大脑桥接器 | Chrome DevTools Protocol (CDP) + 拟人化截图投递 |
+| **`dsh-hakimi-bridge`** | `v1.1.1` | 网页版 AI 外接大脑桥接器 | Chrome DevTools Protocol (CDP) + 拟人化截图投递 |
 | **`dsh-screenshot-tool`** | `v1.0.0` | 对话栏 QQ 式截图 + 画笔标注 | Host 侧截屏 + 同源路由回传 + 页面内 overlay 框选 |
 
 ---
 
-## 一、dsh-hakimi-bridge（v1.1.0）
+## 一、dsh-hakimi-bridge（v1.1.1）
 
 **把已经登录的网页版 Gemini 会话，封装成本地工作流可以直接调用的「外接大脑」。**
+
+> `v1.1.1` 修的是「能连上但工具报错」：CDP 分支把截断结果对象直接当字符串返回，撞上 `additionalProperties: false` 的输出 schema，工具就一律报 `invalid output`；顺带补齐 4 个新字段、把通道探活从全量进程枚举改成按名收窄（避免超时误报「桥接未运行」）。详见 `dsh-hakimi-bridge/CHANGELOG.md`。
 
 ### 为什么需要它
 
@@ -218,10 +220,10 @@ screenshot  qq-style  annotation  clipboard  prompt-engineering
 | 角色 | 路径 |
 |---|---|
 | **桥接母版**（DSH 真正加载的） | `C:\Users\<user>\.dsh\plugins\dsh-hakimi-bridge\` |
-| **截图母版**（DSH 真正加载的） | `C:\Users\<user>\.dsh\plugins\dsh-screenshot-tool\` |
+| **截图插件**（装了就以此为准） | `C:\Users\<user>\.dsh\plugins\dsh-screenshot-tool\` |
 | 发布副本（本仓库） | `C:\Users\<user>\Desktop\dsh-plugins-release\` |
 
-> 截图插件最初住在 `Documents\deepseek-harness\default-workspace\dsh-screenshot-tool\`，装进 `.dsh\plugins\` 之后以插件目录那份为准。
+> 截图插件没装进 `.dsh\plugins\` 时（目录不存在 = 宿主没装载它），本仓库里的那份就是唯一在用的源；同步方向改成「本仓库 → 需要的地方」，不再反向覆盖。
 
 **规则：改母版 → 同步到发布目录 → commit → push。** 顺序反了就会分叉。
 
@@ -254,6 +256,7 @@ robocopy "C:\Users\<user>\.dsh\plugins\dsh-hakimi-bridge" `
 robocopy "C:\Users\<user>\.dsh\plugins\dsh-screenshot-tool" `
          "C:\Users\<user>\Desktop\dsh-plugins-release\dsh-screenshot-tool" `
          /MIR /XD state samples .git
+# ↑ 截图插件没装进 .dsh\plugins\ 时这条会报「找不到源目录」，跳过即可
 
 git add -A
 git commit -m "chore: 同步母版到发布目录"
@@ -273,10 +276,20 @@ Select-String -Path (Get-ChildItem -Recurse -File -Exclude .git | Where-Object {
 
 有输出就别 push。
 
+**④ 推之前跑一遍单测（21 个用例，2.5 秒）**
+
+```powershell
+cd C:\Users\<user>\Desktop\dsh-plugins-release\dsh-hakimi-bridge
+npm test          # = node --test test/*.test.mjs
+```
+
+> 别写成 `node --test test/`——Node 24 会把目录参数当文件解析，直接报一个无效测试。用 `npm test` 或 `node --test` 自动发现都对。
+> 用例只碰纯函数与临时目录，不会往真实桥接通道里写东西。
+
 ### 6.4 打版本号（可选，但好看）
 
 ```powershell
-git tag bridge-v1.1.0
+git tag bridge-v1.1.1
 git tag screenshot-tool-v1.0.0
 git push --tags
 ```
