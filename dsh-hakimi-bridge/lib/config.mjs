@@ -35,10 +35,12 @@ export const DEFAULT_CONFIG = {
   input_point_x: 0.55,
   input_point_y: 0.93,
   media_max_images: 8,
-  // 后台监听（绕开「必须有人复制」：定时把 Gemini 页面文本抄回 inbox）
-  listen_interval_ms: 3000,
-  listen_mode: 'clipboard',   // clipboard（零打扰）| page（抢焦点抓页面，兜底）
-  listen_auto: false,
+  // 后台监听（v1.3.0：CDP 只读尾部 + 自适应频率）
+  listen_interval_ms: 10000,        // 空闲频率
+  listen_active_interval_ms: 3000,  // 最近 listen_active_window_ms 内写过 outbox 时的快速频率
+  listen_active_window_ms: 30000,
+  listen_mode: 'cdp',               // cdp（主动读尾部，不抢焦点）| clipboard | page（会抢焦点）
+  listen_auto: true,
   attach_delay_ms: 900,
   text_settle_ms: 900,
   send_settle_ms: 1600,
