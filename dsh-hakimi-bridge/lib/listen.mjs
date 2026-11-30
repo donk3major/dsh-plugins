@@ -77,7 +77,7 @@ function resolveNode(cfg) {
   const candidates = [
     process.env.HAKIMI_NODE,
     cfg.node_path,
-    '%USERPROFILE%\\.dsh\\dsh-runtimes\\dsh-primary-runtime\\dependencies\\node\\bin\\node.exe',
+    path.join(process.env.USERPROFILE || '', '.dsh', 'dsh-runtimes', 'dsh-primary-runtime', 'dependencies', 'node', 'bin', 'node.exe'),
     'C:\\Program Files\\nodejs\\node.exe',
     'C:\\Program Files (x86)\\nodejs\\node.exe',
   ].filter(Boolean);
@@ -179,7 +179,7 @@ async function listenPage(cfg, channel, opts = {}) {
   }
 
   const parsed = parseReply(delta);
-  const looksReply = parsed.hasWorkOrder || /丛雨|收到|/u.test(delta);
+  const looksReply = parsed.hasWorkOrder || /丛雨|收到/u.test(delta);
   let appended = 0;
   if (delta.trim() && looksReply) {
     const digest = crypto.createHash('sha1').update(delta).digest('hex');

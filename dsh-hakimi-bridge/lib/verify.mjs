@@ -16,13 +16,13 @@ import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import { PLUGIN_DIR } from './config.mjs';
 
-export const DEFAULT_PROFILE_DIR = '%USERPROFILE%\\.dsh\\profiles\\desktop';
+export const DEFAULT_PROFILE_DIR = path.join(process.env.USERPROFILE || '', '.dsh', 'profiles', 'desktop');
 
 async function findAppBoot() {
   const candidates = [
-    'D:\\DSH\\resources\\app\\dsh\\node_modules\\@deepseek-ai\\dsh-app-boot\\lib\\index.js',
-    '%USERPROFILE%\\.dsh\\profiles\\node_modules\\@deepseek-ai\\dsh-app-boot\\lib\\index.js',
-  ];
+    process.env.DSH_APP_BOOT,
+    path.join(process.env.USERPROFILE || '', '.dsh', 'profiles', 'node_modules', '@deepseek-ai', 'dsh-app-boot', 'lib', 'index.js'),
+  ].filter(Boolean);
   for (const c of candidates) {
     try {
       if (fs.existsSync(c)) return c;
@@ -118,7 +118,8 @@ export async function verifyPersistence(opts = {}) {
   if (appBoot) {
     try {
       const boot = await import(pathToFileURL(appBoot).href);
-      const appPkg = opts.appPackage || 'D:\\DSH\\resources\\app\\dsh\\package.json';
+      const appPkg = opts.appPackage || process.env.DSH_APP_PACKAGE
+        || path.join(process.env.USERPROFILE || '', '.dsh', 'profiles', 'desktop', 'package.json');
       const profile = boot.loadProfileDirectory('dsh', profileDir, appPkg);
       const flat = profile.layers.flatMap((l) => (Array.isArray(l) ? l : l.patches || []));
       const entries = boot.composeEntries([flat]);

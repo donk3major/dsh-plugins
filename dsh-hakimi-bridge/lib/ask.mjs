@@ -421,7 +421,7 @@ export function buildReconnectReport({ bridgeAlive = false, bridgePid = 0 } = {}
   const now = new Date();
   const stamp = `${now.toISOString().slice(0, 10)} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
   return [
-    '[插件重建完成 · 请下发下一份施工单] 小鱼 → 丛雨 · ' + stamp,
+    '[插件重建完成 · 请下发下一份施工单] DSH → 丛雨 · ' + stamp,
     '',
     '一、dsh-hakimi-bridge 已重建并持久化',
     '- 落盘：%USERPROFILE%\\.dsh\\plugins\\dsh-hakimi-bridge\\（源码 + config.json + state 账本）',
