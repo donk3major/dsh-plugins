@@ -45,7 +45,7 @@ test('wait + commit 收信、提取施工单、推进指针', async () => {
   await send(cfg, channel, '请派单');
   await fs.appendFile(
     channel.inboxPath,
-    '\n----- 12:00:00 外脑的指令 -----\n先说一句\n===TO_DSH===\n【工单】做 A\n===END_DSH===\n',
+    '\n----- 12:00:00 Gemini 的指令 -----\n先说一句\n===TO_DSH===\n【工单】做 A\n===END_DSH===\n',
     'utf8',
   );
 

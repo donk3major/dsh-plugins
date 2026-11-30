@@ -3,7 +3,7 @@
  *
  * action:
  *   read   走 CDP 读网页上这整段对话（含 user 侧原话），不发消息；read_mode=full|round|last
- *   ask    （默认）发一条消息给丛雨，然后等回信（默认 120s）
+ *   ask    （默认）发一条消息给 Gemini，然后等回信（默认 120s）
  *   poll   不发，只继续等上一次没收完的回信
  *   send   只投递，不等
  *   status 只看通道/进程/账本状态
@@ -19,7 +19,7 @@ import { formatWorkOrderBlock, shorten } from './protocol.mjs';
 const HINT_BRIDGE_DOWN = [
   'bridge.py 没在跑，消息虽然已落 dsh_outbox.txt，但不会自动投递。按这三步接上：',
   '① 起桥接：cd D:\\gemini-bridge && python bridge.py（想稳一点先加 --no-paste，看清剪贴板再手动粘）；',
-  '② 把桌面 Gemini Pro（丛雨）那个标签切到前台，标题里要含 Gemini/丛雨；',
+  '② 把桌面 Gemini Pro 那个标签切到前台，标题里要含 Gemini；',
   '③ 再调 ask_hakimi（action="poll"）收回复 —— 不会重复发送。',
 ].join('');
 
@@ -141,7 +141,7 @@ export async function runAsk(cfg, channel, args = {}, io = {}) {
     if (!hasPending && args.wait_for_new !== true) {
       out.ok = true;
       out.reason = 'no-pending';
-      out.hint = `没有待接收的回信：inbox 读指针已在最新（offset=${state.inbox_offset || 0}）。要等丛雨的新回信，传 wait_for_new=true（CLI: poll --wait-new）。`;
+      out.hint = `没有待接收的回信：inbox 读指针已在最新（offset=${state.inbox_offset || 0}）。要等 Gemini 的新回信，传 wait_for_new=true（CLI: poll --wait-new）。`;
       return out;
     }
     return await receive(cfg, channel, out, args, io, await probeBridge(cfg));
@@ -316,7 +316,7 @@ export async function runAsk(cfg, channel, args = {}, io = {}) {
   const text = String(args.message ?? '').trim();
   if (!text) {
     out.reason = 'missing-message';
-    out.hint = 'action="ask" 需要 message：把要发给丛雨的内容放进 message。只想收回复用 action="poll"。';
+    out.hint = 'action="ask" 需要 message：把要发给 Gemini 的内容放进 message。只想收回复用 action="poll"。';
     return out;
   }
 
@@ -381,7 +381,7 @@ async function receive(cfg, channel, out, args, io, bridge = null) {
 
   const committed = await commit(cfg, { raw: got.raw, cursor: got.cursor });
   const { parsed } = committed;
-  const short = shorten(parsed.reply || '（丛雨只回了一份施工单，没有额外说明）', cfg.max_reply_chars);
+  const short = shorten(parsed.reply || '（Gemini 只回了一份施工单，没有额外说明）', cfg.max_reply_chars);
   const shortWorkOrder = shorten(parsed.workOrder, Math.max(cfg.max_reply_chars, 20000));
 
   out.ok = true;
@@ -408,7 +408,7 @@ export function renderText(value) {
     `bridge.py：${value.bridge_alive ? `在跑 (pid ${value.bridge_pid})` : '未运行'}`,
     `耗时：${value.waited_ms}ms${value.sent ? ' · 已投递' : ' · 未发送'}`,
   ].join('\n');
-  const body = value.reply ? `\n\n—— 丛雨回信 ——\n${value.reply}` : '';
+  const body = value.reply ? `\n\n—— Gemini 回信 ——\n${value.reply}` : '';
   const work = value.has_work_order
     ? `\n\n${formatWorkOrderBlock(value.work_order, { receivedAt: new Date().toISOString() })}`
     : '';
@@ -416,21 +416,21 @@ export function renderText(value) {
   return `${head}${body}${work}${hint}`;
 }
 
-/** 重建完成后发给丛雨的第一条汇报（闭环联调用）。 */
+/** 重建完成后发给 Gemini 的第一条汇报（闭环联调用）。 */
 export function buildReconnectReport({ bridgeAlive = false, bridgePid = 0 } = {}) {
   const now = new Date();
   const stamp = `${now.toISOString().slice(0, 10)} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
   return [
-    '[插件重建完成 · 请下发下一份施工单] DSH → 丛雨 · ' + stamp,
+    '[插件重建完成 · 请下发下一份施工单] DSH → Gemini · ' + stamp,
     '',
     '一、dsh-hakimi-bridge 已重建并持久化',
-    '- 落盘：%USERPROFILE%\\.dsh\\plugins\\dsh-hakimi-bridge\\（源码 + config.json + state 账本）',
+    '- 落盘：C:\\Users\\<user>\\.dsh\\plugins\\dsh-hakimi-bridge\\（源码 + config.json + state 账本）',
     '- 注册：profile package.json 的 link: 依赖 + dsh.profile.bundles + cordis entry（与 dsh-codearts 同一套持久化方式）',
     '- 能力：Tool ask_hakimi / 斜杠命令 /hakimi；写 dsh_outbox.txt → 稳定轮询 dsh_inbox.txt（默认 120s 超时、1.5s 间隔、1.2s 稳定判定）→ 自动提取 ===TO_DSH=== 施工单',
     '- 自测：协议解析 / 通道往返 / 注册结构 三项全过',
     '',
     '二、通道现状',
-    '- 实际通道：D:\\gemini-bridge\\（桌面 C:\\...\\Desktop\\gemini-bridge 已于 11-27 拆除，插件自动回退）',
+    '- 实际通道：插件 config.json 里的 dir（桌面入口已于 11-27 拆除，运行时自动回退到存在的目录）',
     `- bridge.py：${bridgeAlive ? `在跑 pid=${bridgePid}` : '当前未运行（消息已落盘，起进程后即可投递）'}`,
     '',
     '三、请下发下一份施工单',

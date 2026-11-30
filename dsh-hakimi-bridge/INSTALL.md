@@ -1,6 +1,6 @@
-# 安装 / 启用 / 用法 · dsh-hakimi-bridge v1.1.0
+# 安装 / 启用 / 用法 · dsh-hakimi-bridge v1.4.0
 
-> DSH ⇄ 桌面 Gemini Pro（外脑）本地桥接。零 API 成本。
+> DSH ⇄ 桌面 Gemini Pro 本地桥接。零 API 成本。
 > 三条发送通道：**CDP 直连（推荐）** → 模拟人工（发图/截图）→ outbox + bridge.py（fallback）。
 
 ---
@@ -63,9 +63,9 @@ C:\Users\<user>\.dsh\plugins\dsh-hakimi-bridge\bin\start-gemini-cdp.ps1
 
 | 界面元素 | 作用 |
 |---|---|
-| **🌐 Gemini**（蓝） | CDP 已就绪，点一下把外脑的网页切到前台 |
+| **🌐 Gemini**（蓝） | CDP 已就绪，点一下把 Gemini 网页切到前台 |
 | **🌑 Gemini**（灰） | CDP 没开，点一下 → Chrome 带调试口重启并打开 Gemini（约 8 秒） |
-| **🎧 监听中 / 🔇 监听** | 后台每 3 秒扫剪贴板里的 `===TO_DSH===` 落进 `dsh_inbox.txt`。**走 CDP 时不需要它**，只在你自己去网页里跟外脑聊天时才有用 |
+| **🎧 监听中 / 🔇 监听** | 后台每 3 秒扫剪贴板里的 `===TO_DSH===` 落进 `dsh_inbox.txt`。**走 CDP 时不需要它**，只在你自己去网页里跟 Gemini 聊天时才有用 |
 
 ```powershell
 # 命令行直接收发（最省事）
@@ -79,9 +79,9 @@ node bin\cdp.mjs eval "document.title"  # 临时跑 JS
 
 ## 四、任务往哪输入
 
-1. **DSH 聊天框（推荐）** —— 跟 DSH 里的 agent 说「问外脑：xxx」，它调 `ask_hakimi` 走 CDP 发过去，
+1. **DSH 聊天框（推荐）** —— 跟 DSH 里的 agent 说「问 Gemini：xxx」，它调 `ask_hakimi` 走 CDP 发过去，
    回答原样带回来。不用点「监听」。
-2. **直接在 Gemini 网页里打字** —— 自己跟外脑聊。想让回信进 `dsh_inbox.txt` 才需要开「监听」。
+2. **直接在 Gemini 网页里打字** —— 自己跟Gemini聊。想让回信进 `dsh_inbox.txt` 才需要开「监听」。
 3. **命令 `/hakimi "内容"`** —— 等价于让 agent 发一条。
 
 ---

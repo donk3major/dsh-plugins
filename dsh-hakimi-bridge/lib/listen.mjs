@@ -1,5 +1,5 @@
 /**
- * listen.mjs — 后台监听（换窗口/换会话都能接手丛雨的消息）
+ * listen.mjs — 后台监听（换窗口/换会话都能接手 Gemini 的消息）
  *
  * 三种模式：
  *   ⓪ cdp（默认）：走 CDP 主动读页面 —— 不碰剪贴板、不抢焦点，每拍把「新的、已写完的」
@@ -77,7 +77,7 @@ function resolveNode(cfg) {
   const candidates = [
     process.env.HAKIMI_NODE,
     cfg.node_path,
-    path.join(process.env.USERPROFILE || '', '.dsh', 'dsh-runtimes', 'dsh-primary-runtime', 'dependencies', 'node', 'bin', 'node.exe'),
+    'C:\\Users\\<user>\\.dsh\\dsh-runtimes\\dsh-primary-runtime\\dependencies\\node\\bin\\node.exe',
     'C:\\Program Files\\nodejs\\node.exe',
     'C:\\Program Files (x86)\\nodejs\\node.exe',
   ].filter(Boolean);
@@ -179,7 +179,7 @@ async function listenPage(cfg, channel, opts = {}) {
   }
 
   const parsed = parseReply(delta);
-  const looksReply = parsed.hasWorkOrder || /丛雨|收到/u.test(delta);
+  const looksReply = parsed.hasWorkOrder || /Gemini|收到/u.test(delta);
   let appended = 0;
   if (delta.trim() && looksReply) {
     const digest = crypto.createHash('sha1').update(delta).digest('hex');

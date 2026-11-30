@@ -12,24 +12,19 @@
 #   ② 9222 不通 → 关掉 Chrome（要完全退出才能复用 Default profile）→ 带调试口重启
 #
 param(
-  [string]$Url = "",
+  [string]$Url = "https://gemini.google.com/app",
   [int]$Port = 9222
 )
 
 $ErrorActionPreference = 'Stop'
-if (-not $Url) { $Url = 'https://gemini.google.com/app' }
-
 $chromeCandidates = @(
-  "$env:ProgramFiles\Google\Chrome\Application\chrome.exe",
-  "${env:ProgramFiles(x86)}\Google\Chrome\Application\chrome.exe",
-  "$env:LOCALAPPDATA\Google\Chrome\Application\chrome.exe",
-  "$env:LOCALAPPDATA\Google\Chrome\Bin\Google Chrome.exe"
+  (Join-Path $env:LOCALAPPDATA 'Google\Chrome\Bin\Google Chrome.exe'),
+  (Join-Path $env:LOCALAPPDATA 'Google\Chrome\Application\chrome.exe'),
+  (Join-Path $env:ProgramFiles 'Google\Chrome\Application\chrome.exe'),
+  (Join-Path ${env:ProgramFiles(x86)} 'Google\Chrome\Application\chrome.exe')
 )
 $chrome = $chromeCandidates | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
-if (-not $chrome) {
-  Write-Output "找不到 chrome.exe。请在脚本开头把 `$chrome 改成你的实际路径。"
-  exit 1
-}
+if (-not $chrome) { throw '找不到 Chrome，请装 Chrome 或改本脚本的 $chromeCandidates。' }
 
 function Test-Cdp {
   param([int]$p)

@@ -61,7 +61,7 @@ test('apply 注册 /hakimi 命令并能解析 poll/status/send', () => {
   const cmd = commands[0];
   assert.equal(cmd.name, 'hakimi');
   assert.equal(typeof cmd.handler, 'function');
-  assert.ok(cmd.description.includes('外脑'));
+  assert.ok(cmd.description.includes('Gemini'));
   assert.ok(cmd.input.hint.includes('poll'));
   fs.rmSync(tmp, { recursive: true, force: true });
 });

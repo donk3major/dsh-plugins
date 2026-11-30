@@ -98,6 +98,30 @@ client.js            会话头部两个按钮（浏览器端 React，无构建�
 
 ---
 
+## 版本与双包发布
+
+当前版本：**v1.4.0**（详见 `CHANGELOG.md`）。
+
+每个版本同时产出两个包，**同版本号、同代码，只差配置**：
+
+| 包 | 配置 | 去向 |
+|---|---|---|
+| **公开包**（本仓库） | `config.json` 通用模板（`D:\gemini-bridge`、`https://gemini.google.com/app`） | GitHub |
+| **私人包** | 本机真实通道目录 / 会话 URL / 启动器路径 | 本机存档，不发布 |
+
+发布脚本会先做**私密词扫描**（本机用户名、盘符路径、QQ 号、内网 IP、token、内部代号），
+命中直接拒绝出包；两边各跑一遍 `node --test`（22 个用例）→ 打 zip → 记 sha256 账本。
+
+```powershell
+node scripts\release-plugin.mjs            # 同步 + 扫描 + 测试 + 双包 + 账本
+node scripts\release-plugin.mjs --push     # 再加 commit + push
+```
+
+> 手工同步的老办法（`robocopy /MIR`）仍然可用，但**不要绕过扫描**：
+> 私人包里的 `config.json` 一旦被 `/MIR` 覆盖到公开目录，就会把本机路径推上去。
+
+---
+
 ## License
 
 MIT —— 见 `LICENSE`。

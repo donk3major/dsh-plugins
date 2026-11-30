@@ -50,7 +50,12 @@ test('parseReply 未闭合施工单不丢', () => {
 });
 
 test('stripBridgeNoise 去掉 bridge.py 分隔行', () => {
-  const raw = '===== bridge 启动 2026-11-25 19:46:06 =====\n----- 14:40:13 外脑的指令 -----\n正文';
+  const raw = '===== bridge 启动 2026-11-25 19:46:06 =====\n----- 14:40:13 Gemini 的指令 -----\n----- 14:40:20 监听器抓取（CDP）-----\n正文';
+  assert.equal(stripBridgeNoise(raw).trim(), '正文');
+});
+
+test('stripBridgeNoise 名字无关：任何「XXX 的指令」分隔行都剥掉', () => {
+  const raw = '----- 09:01:02 另一个名字 的指令 -----\n正文\n----- 09:01:03 任何名字 的指令 -----';
   assert.equal(stripBridgeNoise(raw).trim(), '正文');
 });
 

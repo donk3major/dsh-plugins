@@ -1,5 +1,5 @@
 // dsh-hakimi-bridge client bundle —— 会话头部的「监听」+「Gemini」两个按钮
-// 手写 __ModuleLoader__ 工厂（无构建步骤）：改完存盘、重启 DSH 即生效，不需要打包链路。
+// 手写 __ModuleLoader__ 工厂（无构建步骤），和 dsh-preset-plus / dsh-purge 的形态一致。
 //
 // 监听按钮：GET /dsh-hakimi-bridge/listen/status 看状态；POST .../toggle 开关后台监听。
 // Gemini 按钮：GET /dsh-hakimi-bridge/open/gemini 看 CDP 端点活没活；
@@ -84,7 +84,7 @@ window.__ModuleLoader__.load({
 
       const on = state.running;
       const title = on
-        ? `后台监听中${state.pid ? `（pid ${state.pid}）` : ""}：换窗口/换会话也能接手外脑的消息。点一下关闭。`
+        ? `后台监听中${state.pid ? `（pid ${state.pid}）` : ""}：换窗口/换会话也能接手 Gemini 的消息。点一下关闭。`
         : "点一下开启后台监听：每 3 秒扫一次剪贴板里的 TO_DSH，自动落进 dsh_inbox.txt。";
 
       const style = pillStyle(on, BRAND_ON);
@@ -155,7 +155,7 @@ window.__ModuleLoader__.load({
 
       const on = state.alive;
       const title = on
-        ? `CDP 端点在跑（:${state.port} ${state.browser}）。点一下把外脑的 Gemini 网页切到前台。`
+        ? `CDP 端点在跑（:${state.port} ${state.browser}）。点一下把 Gemini 网页切到前台。`
         : "CDP 端点没开。点一下：Chrome 会带调试口(9222)重启并打开 Gemini。没登录就在里面登一次，之后登录态常驻。";
       const style = pillStyle(on, CDP_ON);
       style.cursor = state.busy ? "progress" : "pointer";

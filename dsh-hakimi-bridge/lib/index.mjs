@@ -1,11 +1,11 @@
 /**
- * dsh-hakimi-bridge — DSH ⇄ 桌面 Gemini Pro（丛雨）本地桥接
+ * dsh-hakimi-bridge — DSH ⇄ 桌面 Gemini Pro 本地桥接
  *
  * 零 API 成本：借 bridge.py 把消息贴进桌面 Gemini 网页窗口，再把回信从
  * dsh_inbox.txt 捞回来。注册一个模型可调的工具 `ask_hakimi` 和一条人用命令 `/hakimi`。
  *
  * 落盘位置（持久化，重启不丢）：
- *   %USERPROFILE%\.dsh\plugins\dsh-hakimi-bridge\
+ *   C:\Users\<user>\.dsh\plugins\dsh-hakimi-bridge\
  *   profile 侧：dependencies 里 link: 本目录 + dsh.profile.bundles 里列本包 + cordis entry
  *
  * 刻意做到「零外部依赖」：不 import @deepseek-ai/*，工具定义自己按 JSON Schema 写，
@@ -23,7 +23,7 @@ export const name = 'dsh-hakimi-bridge';
 export const inject = ['tools', 'commands'];
 
 const DESCRIPTION = [
-  '把一条消息发给桌面 Gemini Pro 窗口里的「丛雨」（外脑/施工单发包方），并等她把回信写回 dsh_inbox.txt。',
+  '把一条消息发给桌面 Gemini Pro 窗口（工单发包方），并等它把回信写回 dsh_inbox.txt。',
   '零 API 成本通道：写 dsh_outbox.txt → bridge.py 粘贴 → 轮询 dsh_inbox.txt（默认 120 秒超时、1.5 秒间隔、1.2 秒稳定判定写完）。',
   '回信里若含 ===TO_DSH=== ... ===END_DSH=== 块，会自动提取并在 work_order 字段标成【待执行施工单】，可直接按它开工。',
   '用法：action="read" 读网页上这整段对话（含你贴进去的 user 原话）；action="ask" 发+等；action="poll" 只续收上一次的回信（不会重复发送）；action="send" 只投递；action="status" 看通道与 bridge.py 进程。',
@@ -58,7 +58,7 @@ const PARAMETERS = {
     },
     message: {
       type: 'string',
-      description: 'action=ask/send 时必填：要发给丛雨的正文（别自己包 ===FROM_DSH=== 标记，插件会包）。',
+      description: 'action=ask/send 时必填：要发给 Gemini 的正文（别自己包 ===FROM_DSH=== 标记，插件会包）。',
     },
     timeout_sec: {
       type: 'number',
@@ -79,7 +79,7 @@ const PARAMETERS = {
     images: {
       type: 'array',
       items: { type: 'string' },
-      description: '要一起发给丛雨的图片绝对路径；和 shots 可叠加。走「模拟人工」直连窗口，不走 outbox。',
+      description: '要一起发给 Gemini 的图片绝对路径；和 shots 可叠加。走「模拟人工」直连窗口，不走 outbox。',
     },
     shots: {
       type: 'integer',
@@ -183,7 +183,7 @@ export function apply(ctx, entryConfig = {}) {
 
   ctx.commands.register({
     name: 'hakimi',
-    description: '给桌面 Gemini Pro（丛雨/外脑）发消息并等回复；自动识别 ===TO_DSH=== 施工单',
+    description: '给桌面 Gemini Pro 发消息并等回复；自动识别 ===TO_DSH=== 施工单',
     input: { hint: '<消息内容> | poll | send <内容> | status' },
     handler: async ({ rawInput }) => {
       const { args } = parseCommandLine(rawInput);

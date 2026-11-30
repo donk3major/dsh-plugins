@@ -4,7 +4,7 @@
  * 协议事实（来自 D:\gemini-bridge\bridge.py）：
  *   ① 小鱼写 dsh_outbox.txt，bridge.py 只在 **mtime 变化** 时重读，并且永远只取
  *      文件里**第一段** ===FROM_DSH=== 块 ⇒ 每次发送必须整文件替换，不能追加。
- *   ② 丛雨的回信由 bridge.py **追加**到 dsh_inbox.txt（含 `----- HH:MM:SS 丛雨的指令 -----`），
+ *   ② Gemini 的回信由 bridge.py **追加**到 dsh_inbox.txt（含 `----- HH:MM:SS Gemini 的指令 -----`），
  *      文件只增不减 ⇒ 用字节偏移量做增量读取，避免把历史工单反复拉回来。
  *   ③ 回信可能正在被写入 ⇒ 必须等「大小连续 stable_ms 不变」才算写完。
  */

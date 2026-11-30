@@ -2,8 +2,8 @@
  * protocol.mjs — 传话筒协议解析（纯函数，零依赖）
  *
  * 两段标记：
- *   丛雨 → 小鱼   ===TO_DSH===   ... ===END_DSH===
- *   小鱼 → 丛雨   ===FROM_DSH=== ... ===END_FROM===
+ *   Gemini → DSH   ===TO_DSH===   ... ===END_DSH===
+ *   DSH → Gemini   ===FROM_DSH=== ... ===END_FROM===
  *
  * 这里只做“认标记 + 剥桥接噪声”，不碰文件、不碰进程，方便单测。
  */
@@ -20,7 +20,7 @@ export function normalizeText(value) {
 
 /**
  * 标记允许空格变体：`===TO_DSH===` 与 `=== TO_DSH ===` 都认。
- * 丛雨会照着我们的要求写成带空格的版本（防 bridge.py 剪贴板回声），解析必须两边都吃。
+ * Gemini 会照着我们的要求写成带空格的版本（防 bridge.py 剪贴板回声），解析必须两边都吃。
  */
 const START_RE = /===\s*TO_DSH\s*===/iu;
 const END_RE = /===\s*END_DSH\s*===/iu;
@@ -69,8 +69,8 @@ export function findMarkedBlocks(text, start = START_RE, end = END_RE) {
 }
 
 /**
- * 剥掉 bridge.py 自己追加的分隔行，只留丛雨的正文：
- *   ----- 14:40:13 丛雨的指令 -----  /  ----- 14:40:13 外脑的指令 -----
+ * 剥掉 bridge.py / 监听器自己追加的分隔行，只留 Gemini 的正文：
+ *   ----- 14:40:13 Gemini 的指令 -----
  *   ===== bridge 启动 2026-11-25 19:46:06 =====
  */
 export function stripBridgeNoise(text) {
@@ -78,7 +78,8 @@ export function stripBridgeNoise(text) {
     .split('\n')
     .filter((line) => {
       const t = line.trim();
-      if (/^-{3,}\s*\d{1,2}:\d{2}(?::\d{2})?\s*(?:丛雨|外脑)的指令\s*-{3,}$/u.test(t)) return false;
+      if (/^-{3,}\s*\d{1,2}:\d{2}(?::\d{2})?\s*.{0,24}?的指令\s*-{3,}$/u.test(t)) return false;
+      if (/^-{3,}\s*\d{1,2}:\d{2}(?::\d{2})?\s*(?:监听器抓取|listener).*-{3,}$/iu.test(t)) return false;
       if (/^=+\s*bridge\s*(启动|start).*=+$/iu.test(t)) return false;
       return true;
     })
@@ -88,7 +89,7 @@ export function stripBridgeNoise(text) {
 /**
  * 把一段 inbox 增量拆成「回信正文」+「施工单」。
  * - 有 ===TO_DSH=== 块：正文里剔掉该块，施工单单独给出并高亮。
- * - 没有标记：整段当普通回信（丛雨常常直接写人话）。
+ * - 没有标记：整段当普通回信（Gemini 常常直接写人话）。
  * @param {string} raw
  */
 export function parseReply(raw) {
@@ -127,8 +128,8 @@ export function formatWorkOrderBlock(workOrder, meta = {}) {
   const seq = meta.seq ? ` · #${meta.seq}` : '';
   return [
     '【待执行施工单】',
-    `来源：丛雨（桌面 Gemini Pro 窗口）· 接收 ${at}${seq}`,
-    '—— 以下为外脑派发的工单正文，DSH 可直接按它进入下一轮开发 ——',
+    `来源：桌面 Gemini Pro 窗口 · 接收 ${at}${seq}`,
+    '—— 以下为 Gemini 派发的工单正文，DSH 可直接按它进入下一轮开发 ——',
     TO_START,
     workOrder,
     TO_END,
@@ -148,12 +149,12 @@ export function shorten(text, max) {
 }
 
 /**
- * 组装发给丛雨的 outbox 载荷（bridge.py 只认第一段 FROM 块）。
+ * 组装发给 Gemini 的 outbox 载荷（bridge.py 只认第一段 FROM 块）。
  *
  * ⚠️ 必须把正文里的 ===TO_DSH=== / ===END_DSH=== 拆成带空格的样子：
  * bridge.py 每 0.8 秒扫一次剪贴板，而投递后剪贴板里还留着整段 FROM 载荷；
- * 只要正文里出现一对完整的 TO 标记，它就会把「我们自己写给丛雨的话」
- * 当成「丛雨的指令」再追加进 inbox（2026-11-29 实测踩到）。
+ * 只要正文里出现一对完整的 TO 标记，它就会把「我们自己写给 Gemini 的话」
+ * 当成「Gemini 的指令」再追加进 inbox（2026-11-29 实测踩到）。
  */
 export function buildOutgoing(message) {
   const sanitized = normalizeText(message)

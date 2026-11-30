@@ -2,7 +2,7 @@
  * cdp-bridge.mjs — 把「CDP 直连 Gemini 页面」接进 ask_hakimi 的编排层
  *
  * v1.2.0：改成 JSON 协议
- *   - 老版靠字符串找 `=== 丛雨回信 ===` 标记来切回答，格式一动就崩；
+ *   - 老版靠字符串找 `=== Gemini 回信 ===` 标记来切回答，格式一动就崩；
  *   - 现在 CLI 用 `--json` 输出一行结构化结果，这里 JSON.parse，解析不再靠猜。
  *
  * 新增 cdpRead()：把整段对话（含 user 侧）读回来 —— 老版只读最后一条回答，
@@ -100,7 +100,7 @@ async function runJson(args, opts = {}) {
 }
 
 /**
- * 通过 CDP 发一条消息给外脑，并（可选）等完整回答。
+ * 通过 CDP 发一条消息给 Gemini，并（可选）等完整回答。
  * @param {string} text
  * @param {{timeoutSec?:number, wait?:boolean, inboxPath?:string}} opts
  */

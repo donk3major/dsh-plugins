@@ -1,16 +1,19 @@
 ﻿# hakimi-watchdog.ps1 — dsh-hakimi-bridge 的看护脚本
-# 由计划任务 Hakimi-Bridge-Watchdog 每 2 分钟跑一次：
+# 由计划任务 Xiaoyu-Hakimi-Watchdog 每 2 分钟跑一次：
 #   ① bridge.py 没了就拉起（UTF-8 模式，否则 GBK 下 print emoji 会崩）
 #   ② 监听进程没了就拉起（daemon 自己写 pid）
 # 计划任务跑在用户会话里、不在 DSH 的作业对象下，拉起的进程不会随命令结束被收走。
 $ErrorActionPreference = 'SilentlyContinue'
 
-$root = Split-Path -Parent $PSScriptRoot
+$root = Join-Path $env:USERPROFILE '.dsh\plugins\dsh-hakimi-bridge'
+$py = Join-Path $env:USERPROFILE '.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\python\python.exe'
+$node = Join-Path $env:USERPROFILE '.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\node\bin\node.exe'
+# 通道目录从插件自己的 config.json 读，跟随使用者配置（公开包默认 D:\gemini-bridge）
+$cfgFile = Join-Path $root 'config.json'
 $chan = 'D:\gemini-bridge'
-$py = (Get-Command python.exe -ErrorAction SilentlyContinue).Source
-if (-not $py) { $py = 'python.exe' }
-$node = (Get-Command node.exe -ErrorAction SilentlyContinue).Source
-if (-not $node) { $node = 'node.exe' }
+if (Test-Path $cfgFile) {
+  try { $cfg = Get-Content -LiteralPath $cfgFile -Raw -Encoding UTF8 | ConvertFrom-Json; if ($cfg.dir) { $chan = $cfg.dir } } catch { }
+}
 $log = Join-Path $root 'state\watchdog.log'
 
 function L([string]$m) {

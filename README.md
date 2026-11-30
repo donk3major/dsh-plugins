@@ -10,16 +10,16 @@
 
 | 插件 | 版本 | 定位 | 关键技术 |
 | :--- | :---: | :--- | :--- |
-| **`dsh-hakimi-bridge`** | `v1.1.1` | 网页版 AI 外接大脑桥接器 | Chrome DevTools Protocol (CDP) + 拟人化截图投递 |
+| **`dsh-hakimi-bridge`** | `v1.4.0` | 网页版 AI 外接大脑桥接器 | Chrome DevTools Protocol (CDP) + 拟人化截图投递 |
 | **`dsh-screenshot-tool`** | `v1.0.0` | 对话栏 QQ 式截图 + 画笔标注 | Host 侧截屏 + 同源路由回传 + 页面内 overlay 框选 |
 
 ---
 
-## 一、dsh-hakimi-bridge（v1.1.1）
+## 一、dsh-hakimi-bridge（v1.4.0）
 
 **把已经登录的网页版 Gemini 会话，封装成本地工作流可以直接调用的「外接大脑」。**
 
-> `v1.1.1` 修的是「能连上但工具报错」：CDP 分支把截断结果对象直接当字符串返回，撞上 `additionalProperties: false` 的输出 schema，工具就一律报 `invalid output`；顺带补齐 4 个新字段、把通道探活从全量进程枚举改成按名收窄（避免超时误报「桥接未运行」）。详见 `dsh-hakimi-bridge/CHANGELOG.md`。
+> `v1.4.0` 统一全库命名（对外只出现 Gemini）、把分隔行解析改成名字无关，并固定「每版双包」发布流程；`v1.3.0` 把后台监听改成只读尾部 6 条 + 自适应频率（10s 空闲 / 3s 对话），修掉长对话下的网页卡顿；`v1.1.1` 修的是「能连上但工具报错」。详见 `dsh-hakimi-bridge/CHANGELOG.md`。
 
 ### 为什么需要它
 
@@ -269,14 +269,14 @@ git push
 
 ```powershell
 Select-String -Path (Get-ChildItem -Recurse -File -Exclude .git | Where-Object { $_.Extension -in '.mjs','.js','.json','.md','.ps1','.yml' }).FullName `
-  -Pattern 'Adm[i]inistrator|小[鲸]鱼|丛[雨]|b119[a]fb|tok[e]n=|api[_-]?key'
+  -Pattern 'Adm[i]inistrator|tok[e]n=|api[_-]?key|BEGIN [A-Z ]*PRIV[A]TE KEY'
 ```
 
-（模式里故意用 `[i]` / `[鲸]` / `[a]` 拆字，这样这条命令本身不会被自己扫到，但仍能抓到真实泄露。）
+（模式里故意用 `[i]` / `[e]` 拆字，这样这条命令本身不会被自己扫到，但仍能抓到真实泄露。完整私密词表在本地发布脚本里，不随仓库发布。）
 
 有输出就别 push。
 
-**④ 推之前跑一遍单测（21 个用例，2.5 秒）**
+**④ 推之前跑一遍单测（22 个用例，2.6 秒）**
 
 ```powershell
 cd C:\Users\<user>\Desktop\dsh-plugins-release\dsh-hakimi-bridge
@@ -289,7 +289,7 @@ npm test          # = node --test test/*.test.mjs
 ### 6.4 打版本号（可选，但好看）
 
 ```powershell
-git tag bridge-v1.1.1
+git tag bridge-v1.4.0
 git tag screenshot-tool-v1.0.0
 git push --tags
 ```

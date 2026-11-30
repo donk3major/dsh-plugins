@@ -1,5 +1,31 @@
 # CHANGELOG · dsh-hakimi-bridge
 
+## v1.4.0 — 2026-11-30 · 统一 Gemini 命名 + 每版双包发布
+
+### 改动
+1. **所有文案统一用 `Gemini`**：工具描述、hint、回执、日志、README/INSTALL、测试夹具共 52 处；
+   不再出现任何内部代号。落盘分隔行改为 `----- HH:MM:SS Gemini 的指令 -----`，
+   控制台日志改为 `=== Gemini 回信 ===`。
+2. **分隔行正则改成名字无关**：`…\s*.{0,24}?的指令\s*-{3,}$`；
+   另外把监听器写的 `----- HH:MM:SS 监听器抓取（CDP）-----` 也一并剥掉。
+   旧 `dsh_inbox.txt` 里历史名字的分隔行照样剥得掉，以后换称呼也不会解析崩。
+3. `lib/listen.mjs` 的 `looksReply` 兜底正则同步收窄为 `/Gemini|收到/u`。
+4. **辅助脚本去本机化**：`bin/hakimi-watchdog.ps1` 用 `$env:USERPROFILE` + 读 `config.json` 取通道目录；
+   `bin/start-gemini-cdp.ps1` 的 Chrome 路径改成四个候选位置探测，默认 URL 改通用 `/app`。
+5. 版本 1.4.0；两份 `package.json` 的 description 各自重写。
+6. **发布流程**：每个版本同时产出**公开包**（本仓）与**私人包**（本机配置版，不发布），
+   两者同版本号、同代码、只差 `config.json` 与本地路径；发布脚本先做私密词扫描，
+   命中直接拒绝出包。
+
+### 验收
+- `node --test test/*.test.mjs` → **22/22 通过**（新增「名字无关分隔行」用例）
+- 全树扫描旧代号 → **0 命中**
+- `lib/selftest.mjs` 三项自测通过
+
+### 兼容性
+- `===TO_DSH===` / `===FROM_DSH===` 协议、工具名、命令名、文件路径全部未动。
+- 旧 inbox、`state/replies` 可继续读；调用方无需改任何参数。
+
 ## v1.3.0 — 2026-11-30 · 监听只读尾部 + 自适应频率（修 Gemini 网页卡顿）
 
 ### 根因
@@ -52,7 +78,7 @@
   不再把「输入框清了」当成「发出去了」。
 - **多标签选页**：支持 `CDP_CONV=<URL 片段>` 锁定会话；有多个 Gemini 标签时打警告并列出来，
   默认取最后一个（最新激活），不再盲取第一个。
-- **`cdp-bridge.mjs` 改 JSON 协议**：不再靠字符串找 `=== 外脑回信 ===` 标记切答案，
+- **`cdp-bridge.mjs` 改 JSON 协议**：不再靠字符串找 `=== Gemini 回信 ===` 标记切答案，
   改 `--json` + `JSON.parse`，格式变动不会再把解析搞崩；新增 `cdpRead()` / `renderTranscript()`。
 
 ### 验证（实机，非推断）
@@ -79,7 +105,7 @@
 ## v1.1.1 — 2026-11-29 · 修 CDP 回执把工具打挂（schema 对齐）+ 通道探活误报
 
 ### 修掉
-- **`ask_hakimi` 走 CDP 必报 `returned invalid output`**（症状：消息其实发出去了、外脑也回了，
+- **`ask_hakimi` 走 CDP 必报 `returned invalid output`**（症状：消息其实发出去了、Gemini也回了，
   但工具每次都报错，外面看起来像「没连上 Gemini」）。
   `lib/ask.mjs` 的 CDP 分支把 `shorten()` 的返回值（`{text, truncated, length}` **对象**）
   直接赋给 `out.reply`，而 `lib/index.mjs` 的 OUTPUT schema 仍声明 `reply: { type: 'string' }`。
@@ -98,7 +124,7 @@
 ### 验证
 - `node --check lib/ask.mjs` / `lib/index.mjs` / `lib/channel.mjs` 全过
 - 直调 `runAsk` + 手写白名单校验：`replyType:"string"` · `replyIsString:true` · `extraKeysNotInSchema:[]` ·
-  `transport:"cdp"` · `cdp_port:9222`，外脑回 `SCHEMA_OK`
+  `transport:"cdp"` · `cdp_port:9222`，Gemini回 `SCHEMA_OK`
 - **重启 DSH 后 MCP 端首次真收发（最终判据）**：`ask_hakimi → ask · OK`，回 `RESTART_OK`，
   55626ms，`transport:"cdp"`，不再出现 `invalid output`
 - `action=status`：`通道 D:\gemini-bridge（来源 primary）`，`pending: null`

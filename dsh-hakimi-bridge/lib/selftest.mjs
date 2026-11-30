@@ -30,7 +30,7 @@ export async function runSelftest() {
   const p1 = parseReply(tagged);
   add('协议：识别 TO_DSH 块', p1.hasWorkOrder && /施工单 #7/u.test(p1.workOrder), `workOrder=${p1.workOrder.length}字`);
   add('协议：回信正文剔除施工单块', !/===TO_DSH===/u.test(p1.reply) && /干得不错/u.test(p1.reply), JSON.stringify(p1.reply.slice(0, 20)));
-  add('协议：剥掉 bridge 分隔行', !/丛雨的指令/u.test(parseReply(`----- 14:40:13 丛雨的指令 -----\n${tagged}`).clean), 'noise-stripped');
+  add('协议：剥掉 bridge 分隔行', !/的指令\s*-{3,}$/mu.test(parseReply(`----- 14:40:13 Gemini 的指令 -----\n${tagged}`).clean), 'noise-stripped');
 
   /* 2. 无标记的普通回信 */
   const p2 = parseReply('先按 V1 修滚动条，改完回报。');
@@ -59,7 +59,7 @@ export async function runSelftest() {
   add('发送：记录 inbox 基线偏移', Number.isInteger(sent.offset), `offset=${sent.offset}`);
 
   const before = await fileSize(channel.inboxPath);
-  await fsp.appendFile(channel.inboxPath, '\n----- 12:00:01 丛雨的指令 -----\n===TO_DSH===\n【施工单 SELFTEST】回执：三项自测全过\n===END_DSH===\n', 'utf8');
+  await fsp.appendFile(channel.inboxPath, '\n----- 12:00:01 Gemini 的指令 -----\n===TO_DSH===\n【施工单 SELFTEST】回执：三项自测全过\n===END_DSH===\n', 'utf8');
   add('回信：inbox 增长', (await fileSize(channel.inboxPath)) > before, '+200B');
 
   const got = await waitForReply(cfg, channel, { timeoutSec: 5, pollIntervalMs: 100, stableMs: 200 });
@@ -124,6 +124,6 @@ async function fileSize(p) {
 export async function appendFakeReply(inboxPath, text) {
   const stamp = new Date().toTimeString().slice(0, 8);
   await fsp.mkdir(path.dirname(inboxPath), { recursive: true });
-  await fsp.appendFile(inboxPath, `\n----- ${stamp} 丛雨的指令 -----\n${text}\n`, 'utf8');
+  await fsp.appendFile(inboxPath, `\n----- ${stamp} Gemini 的指令 -----\n${text}\n`, 'utf8');
   await sleep(10);
 }

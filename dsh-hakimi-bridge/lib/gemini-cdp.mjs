@@ -436,7 +436,7 @@ async function waitAnswer(cdp, base, sec) {
 
 function appendInbox(inboxPath, body) {
   const stamp = new Date().toLocaleTimeString('zh-CN', { hour12: false });
-  const rec = `\n----- ${stamp} 丛雨的指令 -----\n${body}\n`;
+  const rec = `\n----- ${stamp} Gemini 的指令 -----\n${body}\n`;
   fs.appendFileSync(inboxPath, rec, 'utf8');
   return rec.length;
 }
@@ -604,7 +604,7 @@ async function main() {
     console.log(JSON.stringify(res.sent, null, 2));
     if (res.waited.ok) {
       console.log(`[完整] user=${res.waited.counts.user} assistant=${res.waited.counts.assistant} 用时 ${Math.round(res.waited.elapsed_ms / 1000)}s`);
-      console.log('=== 丛雨回信 ===');
+      console.log('=== Gemini 回信 ===');
       console.log(res.waited.answer);
       if (inbox) {
         const n = appendInbox(inbox, res.waited.answer);

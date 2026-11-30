@@ -6,7 +6,7 @@
  *   激活窗口 → Esc → 逐张图放剪贴板 + Ctrl+V（Gemini 会把每张都挂到输入框）
  *   → 放文本 + Ctrl+V → Enter → 抓一张证据图存档。
  *
- * 图片粘贴依赖 Gemini 网页端「Ctrl+V 直接粘截图」的行为（丛雨 2026-11-29 亲口确认）。
+ * 图片粘贴依赖 Gemini 网页端「Ctrl+V 直接粘截图」的行为（2026-11-29 实测确认）。
  */
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
@@ -245,7 +245,7 @@ export async function sendWithMedia(cfg, channel, opts = {}) {
     if (got.ok) {
       const committed = await commit(cfg, { raw: got.raw, cursor: got.cursor });
       const parsed = committed.parsed;
-      const short = shorten(parsed.reply || '（丛雨只回了附件确认，没有额外说明）', cfg.max_reply_chars);
+      const short = shorten(parsed.reply || '（Gemini 只回了附件确认，没有额外说明）', cfg.max_reply_chars);
       const shortWo = shorten(parsed.workOrder, Math.max(cfg.max_reply_chars, 20000));
       out.reply_ready = true;
       out.has_work_order = parsed.hasWorkOrder;
